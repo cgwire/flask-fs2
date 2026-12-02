@@ -444,6 +444,16 @@ def test_url_from_config_without_scheme(app):
         )
 
 
+def test_url_from_backend_config(app):
+    storage = fs.Storage("test")
+
+    app.configure(storage, FS_LOCAL_URL="http://somewhere.com/static/")
+
+    assert (
+        storage.url("test.txt") == "http://somewhere.com/static/test/test.txt"
+    )
+
+
 def test_url_from_config_with_scheme(app):
     http = fs.Storage("http")
     https = fs.Storage("https")

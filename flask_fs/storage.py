@@ -188,11 +188,13 @@ class Storage(object):
     def has_url(self):
         """
         Whether this storage has a public URL or not: the storage `url`
-        setting or `FS_URL`. `FS_{BACKEND_NAME}_URL` is not read here.
+        setting, `FS_{BACKEND_NAME}_URL` or `FS_URL`.
         """
         with current_app.app_context():
             return bool(
-                self.config.get("url") or current_app.config.get("FS_URL")
+                self.config.get("url")
+                or current_app.config.get(f"{self.backend_prefix}URL")
+                or current_app.config.get("FS_URL")
             )
 
     def url(self, filename, external=False):
