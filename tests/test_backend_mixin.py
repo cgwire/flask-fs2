@@ -1,6 +1,8 @@
 import hashlib
 from datetime import datetime
 
+import pytest
+
 
 class BackendTestCase(object):
     def b(self, content):
@@ -108,6 +110,10 @@ class BackendTestCase(object):
         assert len(chunks) > 1
         assert max(len(chunk) for chunk in chunks) <= 1024
         assert b"".join(chunks) == content
+
+    def test_read_chunks_of_a_missing_file_fails_at_the_call(self):
+        with pytest.raises(Exception):
+            self.backend.read_chunks("missing.test")
 
     def test_write_text(self, faker):
         content = str(faker.sentence())

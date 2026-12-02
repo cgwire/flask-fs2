@@ -291,10 +291,11 @@ class Storage(object):
             storage.
         :raises FileNotFound: If the file does not exist.
         """
-        if not self.backend.exists(filename):
-            raise FileNotFound(filename)
-
-        readed_content = self.backend.read(filename)
+        try:
+            readed_content = self.backend.read(filename)
+        except Exception as error:
+            self._raise_if_missing(filename, error)
+            raise
 
         if self.backend.encryptor is not None:
             return self.backend.encryptor.decrypt_entire_file(readed_content)
@@ -311,10 +312,11 @@ class Storage(object):
         :param int chunk_size: The size of the chunks that the backend reads.
         :raises FileNotFound: If the file does not exist.
         """
-        if not self.backend.exists(filename):
-            raise FileNotFound(filename)
-
-        generator = self.backend.read_chunks(filename, chunk_size)
+        try:
+            generator = self.backend.read_chunks(filename, chunk_size)
+        except Exception as error:
+            self._raise_if_missing(filename, error)
+            raise
         if self.backend.encryptor is not None:
             return self.backend.encryptor.decrypt_file_from_generator(
                 generator
@@ -517,6 +519,19 @@ class Storage(object):
         :param str dst: The filename of the destination.
         :raises FileNotFound: If the source file does not exist.
         """
-        if not self.exists(src):
-            raise FileNotFound(src)
-        return self.backend.copy(src, dst)
+        try:
+            return self.backend.copy(src, dst)
+        except Exception as error:
+            self._raise_if_missing(src, error)
+            raise
+
+    def _raise_if_missing(self, filename, error):
+        """
+        Raise `FileNotFound` if the given error of the backend comes from a
+        file that does not exist.
+
+        The storage calls this method only after a failure. Thus a successful
+        operation does not make a request to find if the file exists.
+        """
+        if not self.backend.exists(filename):
+            raise FileNotFound(filename) from error

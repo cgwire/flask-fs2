@@ -70,9 +70,16 @@ class LocalBackend(BaseBackend):
             return f.read()
 
     def read_chunks(self, filename, chunk_size=1024 * 1024):
-        with self.open(filename, "rb") as f:
-            while data := f.read(chunk_size):
-                yield data
+        # Open the file at the call: a missing file fails here, and not at
+        # the first chunk.
+        file = self.open(filename, "rb")
+
+        def chunks():
+            with file:
+                while data := file.read(chunk_size):
+                    yield data
+
+        return chunks()
 
     def write(self, filename, content):
         self.ensure_path(filename)
