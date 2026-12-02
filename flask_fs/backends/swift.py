@@ -43,13 +43,15 @@ def _md5(data):
 
 def _new_pool(size):
     """
-    Return the queue that holds the slots of a pool.
+    Return the queue that holds the slots of a pool. The pool gives the
+    slot that it got last: a sequence of calls uses one Connection again
+    and does not open one Connection for each slot.
     """
     # A gevent queue does not wake a caller that waits in a different OS
     # thread. Use it only when gevent replaced the threads with greenlets.
     if _monkey is not None and _monkey.is_module_patched("threading"):
-        return _gevent_queue.Queue(maxsize=size)
-    return queue.Queue(maxsize=size)
+        return _gevent_queue.LifoQueue(maxsize=size)
+    return queue.LifoQueue(maxsize=size)
 
 
 class PoolExhaustedError(Exception):

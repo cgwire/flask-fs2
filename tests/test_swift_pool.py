@@ -462,4 +462,15 @@ def test_pool_uses_the_gevent_queue_when_gevent_patches_the_threads(
 ):
     backend = SwiftBackend(container_name, _config())
 
-    assert isinstance(backend._pool, gevent.queue.Queue)
+    assert isinstance(backend._pool, gevent.queue.LifoQueue)
+
+
+def test_pool_uses_the_last_connection_again(container_name):
+    backend = SwiftBackend(container_name, _config(pool_size=3))
+
+    with backend._borrow() as first:
+        pass
+    with backend._borrow() as second:
+        pass
+
+    assert second is first
