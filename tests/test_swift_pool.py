@@ -1,11 +1,15 @@
 import gc
 import io
 import queue
+import threading
+import time
 
 import pytest
 
 try:
     import gevent
+    import gevent.monkey
+    import gevent.queue
 
     HAS_GEVENT = True
 except ImportError:
@@ -83,6 +87,16 @@ def container_name(request, admin_conn):
 
 
 @pytest.fixture
+def gevent_patched_threads(monkeypatch):
+    """
+    Make the backend see a process where gevent replaced the threads, as in
+    a gevent worker. The pool then waits for a slot without blocking the
+    other greenlets.
+    """
+    monkeypatch.setattr(gevent.monkey, "is_module_patched", lambda name: True)
+
+
+@pytest.fixture
 def backend(container_name):
     return SwiftBackend(container_name, _config())
 
@@ -151,7 +165,7 @@ def test_etag_mismatch_raises_and_deletes(container_name, monkeypatch):
     assert not backend.exists("bad-etag")
 
 
-def test_pool_size_respected(container_name):
+def test_pool_size_respected(container_name, gevent_patched_threads):
     created = []
 
     class CountingBackend(SwiftBackend):
@@ -418,3 +432,34 @@ def test_write_sends_bytes_again_after_a_server_error(
 
     assert len(calls) == 2
     assert backend.read("retried") == b"hello world"
+
+
+def test_pool_gives_slots_to_plain_threads(container_name):
+    backend = SwiftBackend(
+        container_name, _config(pool_size=2, pool_timeout=2)
+    )
+    errors = []
+
+    def borrow():
+        try:
+            for _ in range(5):
+                with backend._borrow():
+                    time.sleep(0.01)
+        except Exception as error:
+            errors.append(error)
+
+    threads = [threading.Thread(target=borrow) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+
+
+def test_pool_uses_the_gevent_queue_when_gevent_patches_the_threads(
+    container_name, gevent_patched_threads
+):
+    backend = SwiftBackend(container_name, _config())
+
+    assert isinstance(backend._pool, gevent.queue.Queue)

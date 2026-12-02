@@ -1,6 +1,7 @@
 import hashlib
 import io
 import logging
+import queue
 import weakref
 from contextlib import contextmanager
 
@@ -8,10 +9,9 @@ import swiftclient
 from dateutil import parser
 
 try:
-    from gevent.queue import Empty as _QueueEmpty, Queue as _Queue
+    from gevent import monkey as _monkey, queue as _gevent_queue
 except ImportError:
-    from queue import Queue as _Queue
-    from queue import Empty as _QueueEmpty
+    _monkey = None
 
 from . import BaseBackend
 
@@ -39,6 +39,17 @@ def _md5(data):
         return hashlib.md5(data, usedforsecurity=False)
     except TypeError:
         return hashlib.md5(data)
+
+
+def _new_pool(size):
+    """
+    Return the queue that holds the slots of a pool.
+    """
+    # A gevent queue does not wake a caller that waits in a different OS
+    # thread. Use it only when gevent replaced the threads with greenlets.
+    if _monkey is not None and _monkey.is_module_patched("threading"):
+        return _gevent_queue.Queue(maxsize=size)
+    return queue.Queue(maxsize=size)
 
 
 class PoolExhaustedError(Exception):
@@ -131,7 +142,7 @@ class SwiftBackend(BaseBackend):
             )
         self._etag_mismatch_policy = policy
 
-        self._pool = _Queue(maxsize=self._pool_size)
+        self._pool = _new_pool(self._pool_size)
         for _ in range(self._pool_size):
             self._pool.put(None)
 
@@ -156,7 +167,7 @@ class SwiftBackend(BaseBackend):
     def _acquire_slot(self):
         try:
             return self._pool.get(timeout=self._pool_timeout)
-        except _QueueEmpty:
+        except queue.Empty:
             raise PoolExhaustedError(
                 "Swift connection pool exhausted after %.1fs "
                 "(pool_size=%d) — likely slot leak from an unclosed "
