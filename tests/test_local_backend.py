@@ -39,6 +39,23 @@ class LocalBackendTest(BackendTestCase):
     def file_exists(self, filename):
         return self.test_dir.join(filename).exists()
 
+    def test_read_chunks_leaves_no_open_file_before_the_first_chunk(
+        self, monkeypatch
+    ):
+        self.put_file("file.test", "test")
+        opened = []
+        original = self.backend.open
+
+        def spy(*args, **kwargs):
+            opened.append(original(*args, **kwargs))
+            return opened[-1]
+
+        monkeypatch.setattr(self.backend, "open", spy)
+
+        self.backend.read_chunks("file.test")
+
+        assert opened and all(file.closed for file in opened)
+
     def test_root(self):
         assert self.backend.root == str(self.test_dir)
 
