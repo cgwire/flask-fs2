@@ -367,7 +367,7 @@ class Storage(object):
         If the file type is not allowed, an :exc:`UnauthorizedFileType` error
         will be raised. Otherwise, the file will be saved and its name
         (including the prefix and `upload_to`) will be returned.
-        It does not encrypt the content, even on an encrypted storage.
+        If the storage is encrypted, encrypt the content first.
 
         :param file_or_wfs: a file or :class:`werkzeug.datastructures.FileStorage` file to save.
         :param string filename: The expected filename in the storage.
@@ -406,7 +406,13 @@ class Storage(object):
         if not overwrite and self.exists(filename):
             raise FileExists(filename)
 
-        self.backend.save(file_or_wfs, filename)
+        if self.backend.encryptor is not None:
+            self.backend.write(
+                filename,
+                self.backend.encryptor.encrypt_content(file_or_wfs.read()),
+            )
+        else:
+            self.backend.save(file_or_wfs, filename)
 
         return filename
 

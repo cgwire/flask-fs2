@@ -279,6 +279,27 @@ def test_save_from_file_storage(app, mock_backend, utils):
     backend.save.assert_called_with(wfs, "test.txt")
 
 
+def test_save_encrypted(app, mock_encrypted_backend, utils):
+    storage = fs.Storage("test")
+    wfs = utils.filestorage("test.txt", "It's an encrypted file.")
+
+    app.configure(storage)
+
+    backend = mock_encrypted_backend.return_value
+    backend.exists.return_value = False
+
+    filename = storage.save(wfs)
+
+    assert filename == "test.txt"
+    backend.save.assert_not_called()
+    args = backend.write.call_args.args
+    assert args[0] == "test.txt"
+    assert (
+        storage.backend.encryptor.decrypt_entire_file(args[1])
+        == b"It's an encrypted file."
+    )
+
+
 def test_save_with_filename(app, mock_backend, utils):
     storage = fs.Storage("test")
     content = "test"
