@@ -535,3 +535,21 @@ def test_is_missing_makes_no_request_and_refuses_a_failure(
     assert not backend.is_missing("kept", busy)
     assert not backend.is_missing("kept", OSError("connection reset"))
     assert backend.is_missing("missing", missing)
+
+
+def test_finalizer_of_a_dropped_stream_can_use_the_pool_in_its_own_thread(
+    container_name,
+):
+    from flask_fs.backends.swift import _release_abandoned_slot
+
+    backend = SwiftBackend(container_name, _config(pool_size=1))
+    backend._acquire_slot()
+
+    # The garbage collector can run the finalizer while the thread holds
+    # the lock of the queue.
+    with backend._pool.mutex:
+        assert backend._pool.mutex.acquire(blocking=False)
+        backend._pool.mutex.release()
+        _release_abandoned_slot(backend._pool, _FakeConnection())
+
+    assert backend._pool.get_nowait() is None

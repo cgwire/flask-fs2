@@ -2,6 +2,7 @@ import hashlib
 import io
 import logging
 import queue
+import threading
 import weakref
 from contextlib import contextmanager
 
@@ -41,6 +42,24 @@ def _md5(data):
         return hashlib.md5(data)
 
 
+class _ThreadPoolQueue(queue.LifoQueue):
+    """
+    A LifoQueue with a lock that its own thread can take again.
+
+    The garbage collector can run the finalizer of a dropped stream at any
+    moment, also when the thread is in ``put()`` or ``get()`` and holds the
+    lock. With the usual lock, the ``put()`` of the finalizer then waits
+    for ever.
+    """
+
+    def __init__(self, maxsize=0):
+        super().__init__(maxsize)
+        self.mutex = threading.RLock()
+        self.not_empty = threading.Condition(self.mutex)
+        self.not_full = threading.Condition(self.mutex)
+        self.all_tasks_done = threading.Condition(self.mutex)
+
+
 def _new_pool(size):
     """
     Return the queue that holds the slots of a pool. The pool gives the
@@ -51,7 +70,7 @@ def _new_pool(size):
     # thread. Use it only when gevent replaced the threads with greenlets.
     if _monkey is not None and _monkey.is_module_patched("threading"):
         return _gevent_queue.LifoQueue(maxsize=size)
-    return queue.LifoQueue(maxsize=size)
+    return _ThreadPoolQueue(maxsize=size)
 
 
 class PoolExhaustedError(Exception):
