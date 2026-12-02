@@ -241,6 +241,18 @@ def test_abandoned_stream_releases_slot(container_name):
     assert backend.exists("leak-check")
 
 
+def test_release_recycles_the_slot_of_a_broken_connection(container_name):
+    backend = SwiftBackend(
+        container_name, _config(pool_size=1, pool_timeout=2)
+    )
+    conn = backend._acquire_slot() or backend._new_connection()
+
+    backend._release(conn, healthy=False)
+
+    assert backend._pool.qsize() == 1
+    assert backend._pool.get_nowait() is None
+
+
 def test_closed_stream_does_not_release_twice(container_name):
     backend = SwiftBackend(
         container_name, _config(pool_size=1, pool_timeout=2)

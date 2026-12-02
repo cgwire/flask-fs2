@@ -170,14 +170,22 @@ class SwiftBackend(BaseBackend):
             keep = False
             raise
         finally:
-            if not keep:
-                try:
-                    conn.close()
-                except Exception:
-                    pass
-                self._pool.put(None)
-            else:
-                self._pool.put(conn)
+            self._release(conn, keep)
+
+    def _release(self, conn, healthy):
+        """
+        Give the slot of a Connection back to the pool. A Connection that is
+        not healthy is closed, and its slot gets a new one on the next use.
+        """
+        # zou calls this method for its Range reads: keep the signature.
+        if not healthy:
+            try:
+                conn.close()
+            except Exception:
+                pass
+            self._pool.put(None)
+        else:
+            self._pool.put(conn)
 
     def exists(self, filename):
         with self._borrow() as conn:
@@ -222,11 +230,7 @@ class SwiftBackend(BaseBackend):
                 self.name, filename, resp_chunk_size=chunks_size
             )
         except Exception:
-            try:
-                conn.close()
-            except Exception:
-                pass
-            self._pool.put(None)
+            self._release(conn, healthy=False)
             raise
         return _PoolReleasingStream(data, self._pool, conn)
 
