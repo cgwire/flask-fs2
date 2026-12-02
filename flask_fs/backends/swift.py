@@ -213,22 +213,17 @@ class SwiftBackend(BaseBackend):
 
     def exists(self, filename):
         """
-        Return True if the given file exists. If Swift returns an error that is
-        not a 404, log it and return False.
+        Return True if the given file exists, and False if Swift answers that
+        it does not. If Swift cannot tell, raise its error: a failure is not
+        an absent file.
         """
         with self._borrow() as conn:
             try:
                 conn.head_object(self.name, filename)
                 return True
-            except swiftclient.ClientException as e:
-                status = getattr(e, "http_status", None)
-                if status not in (404, None):
-                    log.error(
-                        "Error checking existence of %s in %s: %s",
-                        filename,
-                        self.name,
-                        e,
-                    )
+            except swiftclient.ClientException as error:
+                if error.http_status != 404:
+                    raise
                 return False
 
     @contextmanager

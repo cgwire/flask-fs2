@@ -502,3 +502,22 @@ def test_delete_fails_when_swift_cannot_tell_if_the_file_exists(
             backend.delete("kept")
 
     assert backend.exists("kept")
+
+
+def test_exists_fails_when_swift_cannot_tell_if_the_file_exists(
+    container_name, monkeypatch
+):
+    backend = SwiftBackend(container_name, _config(retries=0, pool_size=1))
+    backend.write("kept", b"hello world")
+
+    def busy(*args, **kwargs):
+        raise swiftclient.ClientException("busy", http_status=503)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(swiftclient.client, "head_object", busy)
+        with pytest.raises(swiftclient.ClientException):
+            backend.exists("kept")
+
+    assert backend._pool.qsize() == 1
+    assert backend.exists("kept")
+    assert not backend.exists("missing")
