@@ -49,7 +49,7 @@ tests/
 - Pre-commit hooks enforce all three; `inv qa` runs flake8
 
 ### Python style
-- Python 3.10+ (see `python_requires`); also runs on PyPy
+- Python 3.11+ (see `python_requires`); also runs on PyPy
 - **String formatting: f-strings only** for new or edited lines. Do not
   introduce `%` or `.format(...)`. Pre-existing lines can stay; don't
   scope-creep.

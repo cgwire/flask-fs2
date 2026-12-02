@@ -10,7 +10,7 @@ Simple and easy file storages for Flask.
 Compatibility
 =============
 
-Flask-FS2 requires Python >= 3.10 and Flask/Werkzeug >= 2.0.0.
+Flask-FS2 requires Python >= 3.11 and Flask/Werkzeug >= 2.0.0.
 
 Amazon S3 support requires Boto3.
 
