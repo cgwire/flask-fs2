@@ -1,3 +1,4 @@
+import base64
 import io
 import os
 import tempfile
@@ -35,18 +36,48 @@ def encrypted_file(encryptor, plaintext_file):
         os.unlink(file.name)
 
 
+@pytest.mark.parametrize(
+    "key",
+    [
+        "not base64",
+        base64.urlsafe_b64encode(b"x" * 16),
+    ],
+)
+def test_invalid_key(key):
+    with pytest.raises(ValueError):
+        AES256FileEncryptor(key)
+
+
 def test_encrypt_content(encryptor):
     content = b"Hello, World!"
     encrypted_content = encryptor.encrypt_content(content)
-    assert encrypted_content != content
+    assert content not in encrypted_content
+    assert encryptor.decrypt_entire_file(encrypted_content) == content
 
 
 def test_encrypt_file(encryptor, plaintext_file, tmp_path):
     encrypted_file_path = encryptor.encrypt_file(
         plaintext_file, str(tmp_path / "encrypted.bin")
     )
-    assert os.path.exists(encrypted_file_path)
-    assert os.path.getsize(encrypted_file_path) > 0
+    with open(encrypted_file_path, "rb") as file:
+        encrypted_content = file.read()
+    assert b"Hello, World!" not in encrypted_content
+    assert encryptor.decrypt_entire_file(encrypted_content) == b"Hello, World!"
+
+
+def test_encrypt_file_to_a_temporary_file(encryptor, plaintext_file):
+    encrypted_file_path = encryptor.encrypt_file(plaintext_file)
+    try:
+        with open(encrypted_file_path, "rb") as file:
+            content = encryptor.decrypt_entire_file(file.read())
+    finally:
+        os.unlink(encrypted_file_path)
+    assert content == b"Hello, World!"
+
+
+def test_encrypt_file_refuses_a_missing_file(encryptor, tmp_path):
+    with pytest.raises(TypeError):
+        encryptor.encrypt_file(str(tmp_path / "missing.txt"))
 
 
 def test_encrypt_file_keeps_the_stream_of_the_caller_open(encryptor, tmp_path):
@@ -87,9 +118,12 @@ def test_decrypt_file_invalid_token(encryptor, plaintext_file, tmp_path):
 
     with open(encrypted_file_path, "r+b") as file:
         file.seek(10)
-        file.write(b"\x00")  # Modify one byte in the IV
+        byte = file.read(1)[0]
+        file.seek(10)
+        # Flip one bit of the IV. A fixed value sometimes changes nothing.
+        file.write(bytes([byte ^ 1]))
 
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidToken):
         encryptor.decrypt_file(
             encrypted_file_path, str(tmp_path / "decrypted.txt")
         )
@@ -137,6 +171,50 @@ def test_decrypt_refuses_a_clock_skew_over_60_seconds(encryptor, monkeypatch):
     content = encrypt_at(encryptor, monkeypatch, NOW + 61)
     with pytest.raises(InvalidToken):
         decrypt_at(encryptor, monkeypatch, NOW, content)
+
+
+def test_decrypt_accepts_a_token_as_old_as_the_ttl(encryptor, monkeypatch):
+    content = encrypt_at(encryptor, monkeypatch, NOW - 3600)
+    decrypted = decrypt_at(encryptor, monkeypatch, NOW, content)
+    assert decrypted == b"Hello, World!"
+
+
+def test_decrypt_refuses_a_token_older_than_the_ttl(encryptor, monkeypatch):
+    content = encrypt_at(encryptor, monkeypatch, NOW - 3601)
+    with pytest.raises(InvalidToken):
+        decrypt_at(encryptor, monkeypatch, NOW, content)
+
+
+def test_decrypt_ignores_the_age_of_a_token_without_ttl(
+    encryptor, monkeypatch
+):
+    content = encrypt_at(encryptor, monkeypatch, NOW - 10**8)
+    monkeypatch.setattr(time, "time", lambda: NOW)
+    assert encryptor.decrypt_entire_file(content) == b"Hello, World!"
+
+
+def tampered(token, index):
+    token = bytearray(token)
+    token[index] ^= 1
+    return bytes(token)
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        lambda token: tampered(token, 0),  # version byte
+        lambda token: tampered(token, 30),  # ciphertext
+        lambda token: tampered(token, -1),  # HMAC
+        lambda token: token[:20],  # no full header
+        lambda token: token[:40],  # no full HMAC
+        lambda token: token[:-16],  # ciphertext cut on a block
+        lambda token: b"",
+    ],
+)
+def test_decrypt_refuses_a_damaged_token(encryptor, damage):
+    token = damage(encryptor.encrypt_content(b"Hello, World!"))
+    with pytest.raises(InvalidToken):
+        encryptor.decrypt_entire_file(token)
 
 
 def test_decrypt_when_the_header_spans_two_chunks(encryptor):
