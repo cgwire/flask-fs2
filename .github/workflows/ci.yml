@@ -10,7 +10,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ["3.10", "3.11", "3.12", "3.13", "3.14", "pypy3.11"]
+        # PyPy 8 has no Pillow 12 wheel, and Pillow 13 drops Python 3.10:
+        # unpin PyPy once 3.10 leaves this matrix.
+        version: ["3.10", "3.11", "3.12", "3.13", "3.14", "pypy3.11-v7.x"]
     steps:
       - uses: actions/checkout@v6
       - name: Set up Python
