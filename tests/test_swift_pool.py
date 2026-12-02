@@ -474,3 +474,14 @@ def test_pool_uses_the_last_connection_again(container_name):
         pass
 
     assert second is first
+
+
+def test_read_chunks_of_a_missing_file_keeps_the_connection(container_name):
+    backend = SwiftBackend(container_name, _config(pool_size=1))
+    with backend._borrow() as conn:
+        pass
+
+    with pytest.raises(swiftclient.ClientException):
+        backend.read_chunks("missing")
+
+    assert backend._pool.get_nowait() is conn

@@ -265,8 +265,10 @@ class SwiftBackend(BaseBackend):
             _, data = conn.get_object(
                 self.name, filename, resp_chunk_size=chunks_size
             )
-        except Exception:
-            self._release(conn, healthy=False)
+        except Exception as error:
+            # After a 404, the Connection is ready for the next request.
+            missing = getattr(error, "http_status", None) == 404
+            self._release(conn, healthy=missing)
             raise
         return _PoolReleasingStream(data, self._pool, conn)
 
