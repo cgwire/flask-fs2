@@ -84,10 +84,10 @@ class SwiftBackend(BaseBackend):
         from the locally computed MD5 (optional, default: ``"log"``). One of:
 
         * ``"log"`` — log an error, keep the object (legacy behavior).
-        * ``"raise"`` — log + raise ``swiftclient.ClientException``, keep
-          the object in Swift.
+        * ``"raise"`` — log + raise ``ETagMismatchError``, keep the object
+          in Swift.
         * ``"raise_and_delete"`` — log + delete the object + raise
-          ``swiftclient.ClientException``.
+          ``ETagMismatchError``.
     """
 
     def __init__(self, name, config):

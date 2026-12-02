@@ -17,6 +17,7 @@ def make_thumbnail(file, size, bbox=None):
     :param file file: The source image file to thumbnail
     :param int size: The thumbnail size in pixels (Thumbnails are squares)
     :param tuple bbox: An optionnal Bounding box definition for the thumbnail
+    :returns: A `BytesIO` with the thumbnail image
     """
     image = Image.open(file)
     if bbox:
@@ -27,6 +28,10 @@ def make_thumbnail(file, size, bbox=None):
 
 
 def center_thumbnail(image, size):
+    """
+    Resize the image to fit in a square of `size` pixels, centered on a
+    transparent background.
+    """
     result = Image.new("RGBA", (size, size), (255, 255, 255, 0))
     if image.size[0] > image.size[1]:
         new_size = (size, int(image.size[1] * size / image.size[0]))
@@ -40,10 +45,17 @@ def center_thumbnail(image, size):
 
 
 def crop_thumbnail(image, size, bbox):
+    """
+    Crop the image to `bbox`, then resize it to a square of `size` pixels.
+    """
     return image.crop(bbox).resize((size, size), Image.LANCZOS)
 
 
 def resize(file, size):
+    """
+    Shrink the image to fit in a square of `size` pixels, if it is bigger.
+    Always return a `BytesIO`, also when the image is not resized.
+    """
     image = Image.open(file)
     if image.size[0] > size or image.size[1] > size:
         ratio = min(size / image.size[0], size / image.size[1])
@@ -55,6 +67,10 @@ def resize(file, size):
 
 
 def optimize(file):
+    """
+    Save the image again with the Pillow `optimize` option.
+    Return a `BytesIO`.
+    """
     image = Image.open(file)
     return _img_to_file(image)
 

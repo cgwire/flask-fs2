@@ -25,7 +25,7 @@ class BaseBackend(object):
             self.encryptor = None
 
     def exists(self, filename):
-        """Test wether a file exists or not given its filename in the storage"""
+        """Test whether a file exists or not given its filename in the storage"""
         raise NotImplementedError("Existance checking is not implemented")
 
     def open(self, filename, *args, **kwargs):
@@ -65,13 +65,11 @@ class BaseBackend(object):
     def save(self, file_or_wfs, filename, overwrite=False):
         """
         Save a file-like object or a `werkzeug.datastructures.FileStorage` with
-        the specified filename.
+        the specified filename and return the filename.
 
-        :param storage: The file or the storage to be saved.
+        :param file_or_wfs: The file or the storage to be saved.
         :param filename: The destination in the storage.
-        :param overwrite: if `False`, raise an exception if file exists in storage
-
-        :raises FileExists: when file exists and overwrite is `False`
+        :param overwrite: Not used. `Storage.save()` checks it.
         """
         self.write(filename, file_or_wfs.read())
         return filename
@@ -81,7 +79,7 @@ class BaseBackend(object):
         Fetch all available metadata for a given file
         """
         meta = self.get_metadata(filename)
-        # Fix backend mime misdetection
+        # Guess the mime from the filename when the backend gives none
         meta["mime"] = meta.get("mime") or files.mime(
             filename, self.DEFAULT_MIME
         )

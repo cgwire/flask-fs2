@@ -18,6 +18,17 @@ _MAX_CLOCK_SKEW = 60
 
 
 class AES256FileEncryptor:
+    """
+    Encrypt and decrypt files in the Fernet token format, by chunks.
+
+    The key is 32 url-safe base64-encoded bytes: the first 16 bytes sign
+    with HMAC-SHA256, the last 16 bytes encrypt with AES-CBC. With a 16-byte
+    key, the cipher is AES-128, not AES-256.
+
+    A token is: the version byte 0x80, an 8-byte timestamp, a 16-byte IV,
+    the ciphertext and a 32-byte HMAC.
+    """
+
     def __init__(
         self,
         key: typing.Union[bytes, str],
@@ -38,12 +49,20 @@ class AES256FileEncryptor:
 
     @classmethod
     def generate_key(cls) -> bytes:
+        """
+        Return a new random key, url-safe base64-encoded.
+        """
         return base64.urlsafe_b64encode(os.urandom(32))
 
     def encrypt_content(
         self,
         content: bytes,
     ) -> bytes:
+        """
+        Encrypt bytes in memory and return the token.
+
+        :raises TypeError: If the content is not bytes
+        """
         if not isinstance(content, bytes):
             raise TypeError("data must be bytes")
 
@@ -75,6 +94,15 @@ class AES256FileEncryptor:
         dest_file_path: typing.Union[Path, str] = None,
         chunk_size: int = 1024 * algorithms.AES.block_size,
     ) -> typing.Union[Path, str]:
+        """
+        Encrypt a binary stream or a file path into a file, chunk by chunk.
+        It closes the source stream.
+
+        If `dest_file_path` is None, write to a new temporary file that the
+        caller must delete. Return the path of the encrypted file.
+
+        :raises TypeError: If the source is not a stream or an existing file
+        """
         if hasattr(src_content, "read"):
             src_stream = src_content
         elif os.path.isfile(src_content):
@@ -129,6 +157,14 @@ class AES256FileEncryptor:
         ttl: typing.Optional[int] = None,
         chunk_size: int = 1024 * algorithms.AES.block_size,
     ) -> typing.Union[Path, str]:
+        """
+        Decrypt the file at `src_file_path` into `dest_file_path` and return
+        `dest_file_path`.
+
+        :raises InvalidToken: If the file is not valid, or older than `ttl`
+            seconds
+        """
+
         def create_generator() -> typing.Generator:
             with open(src_file_path, "rb") as src_file:
                 while data := src_file.read(chunk_size):
@@ -147,6 +183,15 @@ class AES256FileEncryptor:
         file_generator: typing.Generator,
         ttl: typing.Optional[int] = None,
     ) -> Path:
+        """
+        Decrypt a token that comes in chunks and yield the plain chunks.
+
+        Warning: it checks the HMAC after the last chunk only. The chunks it
+        yields before are not authenticated yet.
+
+        :raises InvalidToken: If the token is not valid, or older than `ttl`
+            seconds
+        """
         h = HMAC(self._signing_key, hashes.SHA256())
 
         chunk = next(file_generator, None)
@@ -206,6 +251,9 @@ class AES256FileEncryptor:
     def decrypt_entire_file(
         self, file_data: bytes, ttl: typing.Optional[int] = None
     ):
+        """
+        Decrypt a token held in memory and return the plain bytes.
+        """
         return b"".join(
             self.decrypt_file_from_generator(iter([file_data]), ttl)
         )

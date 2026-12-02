@@ -16,15 +16,15 @@ except ImportError as e:
 
 
 def by_name(name):
-    """Get a storage by its name"""
+    """Get a storage by its name, or None if it is not registered"""
     with current_app.app_context():
         return current_app.extensions["fs"].get(name)
 
 
 def init_app(app, *storages):
     """
-    Initialize Storages configuration
-    Register blueprint if necessary.
+    Initialize Storages configuration.
+    Register the blueprint that serves files if `FS_SERVE` is on.
 
     :param app: The `~flask.Flask` instance to get the configuration from.
     :param storages: A  `Storage` instance list to register and configure.

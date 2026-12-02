@@ -17,7 +17,7 @@ class UnauthorizedFileType(FSError):
 
 
 class UploadNotAllowed(FSError):
-    """Raised when trying to upload into storage where upload is not allowed."""
+    """Not raised by Flask-FS. Kept for the applications that use it."""
 
 
 class FileExists(FSError):

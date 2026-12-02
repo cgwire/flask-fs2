@@ -33,7 +33,8 @@ class LocalBackend(BaseBackend):
 
     Expect the following settings:
 
-    - `root`: The file system root.
+    - `root`: The file system root (optional, default: the storage name
+      in `FS_LOCAL_ROOT`, else in `FS_ROOT`).
     """
 
     @cached_property

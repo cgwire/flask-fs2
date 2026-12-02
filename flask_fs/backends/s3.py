@@ -15,6 +15,8 @@ class S3Backend(BaseBackend):
     """
     An Amazon S3 Backend (compatible with any S3-like API)
 
+    The bucket name is the storage name.
+
     Expect the following settings:
 
     - `endpoint`: The S3 API endpoint.
@@ -110,7 +112,7 @@ class S3Backend(BaseBackend):
             yield f.key
 
     def get_metadata(self, filename):
-        """Fetch all availabe metadata"""
+        """Fetch all available metadata"""
         obj = self.bucket.Object(filename)
         checksum = "md5:{0}".format(obj.e_tag[1:-1])
         mime = obj.content_type.split(";", 1)[0] if obj.content_type else None
@@ -120,7 +122,3 @@ class S3Backend(BaseBackend):
             "mime": mime,
             "modified": obj.last_modified,
         }
-
-    # def serve(self, filename):
-    #     file = self.fs.get_last_version(filename)
-    #     return send_file(file, mimetype=file.content_type)

@@ -36,7 +36,7 @@ AUDIO = "wav mp3 aac ogg oga flac".split()
 #: This is for structured data files (.csv, .ini, .json, .plist, .xml, .yaml, and .yml).
 DATA = "csv ini json plist xml yaml yml".split()
 
-#: This contains various types of scripts (.js, .php, .pl, .py .rb, and .sh).
+#: This contains various types of scripts (.js, .php, .pl, .py, .rb, .sh and .bat).
 #: If your Web server has PHP installed and set to auto-run,
 #: you might want to add ``php`` to the DENY setting.
 SCRIPTS = "js php pl py rb sh bat".split()
@@ -53,6 +53,9 @@ DEFAULTS = TEXT + DOCUMENTS + IMAGES + DATA
 
 
 def extension(filename):
+    """
+    Return the lowercase extension of a filename, without the dot.
+    """
     ext = os.path.splitext(filename)[1]
     if ext.startswith("."):
         # os.path.splitext retains . separator

@@ -14,7 +14,9 @@ log = logging.getLogger(__name__)
 
 
 class FileReference(object):
-    """Implements the FileField interface"""
+    """
+    The value of a `FileField`: a filename in a storage.
+    """
 
     def __init__(
         self,
@@ -36,7 +38,9 @@ class FileReference(object):
         return {"filename": self.filename}
 
     def save(self, wfs, filename=None):
-        """Save a Werkzeug FileStorage object"""
+        """
+        Save a file in the storage and return its filename.
+        """
         if self.basename and not filename:
             ext = extension(filename or wfs.filename)
             filename = ".".join([self.basename(self._instance), ext])
@@ -78,7 +82,9 @@ class FileReference(object):
 
 
 class ImageReference(FileReference):
-    """Implements the ImageField interface"""
+    """
+    The value of an `ImageField`: an image, its original and its thumbnails.
+    """
 
     def __init__(
         self,
@@ -112,7 +118,14 @@ class ImageReference(FileReference):
         return data
 
     def save(self, file_or_wfs, filename=None, bbox=None, overwrite=None):
-        """Save a Werkzeug FileStorage object"""
+        """
+        Save an image in the storage and return its filename.
+
+        If `max_size` is set or optimization is on, it saves the original
+        too. If thumbnail sizes are set, it saves one thumbnail per size.
+
+        :raises ValueError: If there is no filename
+        """
         self._mark_as_changed()
         override = filename is not None
         filename = filename or getattr(file_or_wfs, "filename")
@@ -184,14 +197,18 @@ class ImageReference(FileReference):
         self._original = value
 
     def thumbnail(self, size):
-        """Get the thumbnail filename for a given size"""
+        """
+        Get the thumbnail filename for a given size.
+
+        :raises ValueError: If the size is not a thumbnail size of the field
+        """
         if size in self.thumbnail_sizes:
             return self.thumbnails.get(str(size))
         else:
             raise ValueError("Unregistered thumbnail size {0}".format(size))
 
     def full(self, external=False):
-        """Get the full image URL in respect with ``max_size``"""
+        """Get the URL of the main image (resized if ``max_size`` is set)"""
         return (
             self.fs.url(self.filename, external=external)
             if self.filename
@@ -200,9 +217,11 @@ class ImageReference(FileReference):
 
     def best_url(self, size=None, external=False):
         """
-        Provide the best thumbnail for downscaling.
+        Provide the URL of the smallest thumbnail at least as big as `size`.
 
-        If there is no match, provide the bigger if exists or the original
+        Without `size`, or if all thumbnails are smaller, provide the biggest
+        thumbnail. Without thumbnail sizes, provide the main image URL.
+        It sorts the thumbnail sizes in place.
         """
         if not self.thumbnail_sizes:
             return self.url
@@ -222,7 +241,7 @@ class ImageReference(FileReference):
     def rerender(self):
         """
         Rerender all derived images from the original.
-        If optmization settings or expected sizes changed,
+        If optimization settings or expected sizes changed,
         they will be used for the new rendering.
         """
         with self.fs.open(self.original, "rb") as f_img:
