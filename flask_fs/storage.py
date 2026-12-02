@@ -62,9 +62,10 @@ class Storage(object):
     """
     This represents a single set of files.
     Each Storage is independent of the others.
-    This can be reused across multiple application instances,
-    as all configuration is stored on the application object itself
-    and found with `flask.current_app`.
+    `configure()` stores the configuration and the backend on the Storage
+    itself: if several applications configure the same Storage, the last
+    one wins. Only `FS_URL`, `FS_{BACKEND_NAME}_URL` and the local roots
+    are read from `flask.current_app`.
 
     :param str name:
         The name of this storage. It defaults to ``files``,
