@@ -1,15 +1,13 @@
 import filecmp
 import os
 
+import pytest
+from flask_mongoengine import MongoEngine
 from PIL import Image
+from pymongo import MongoClient
 
 import flask_fs as fs
 from flask_fs.mongo import FileField, ImageField
-from flask_mongoengine import MongoEngine
-from pymongo import MongoClient
-
-import pytest
-
 
 db = MongoEngine()
 

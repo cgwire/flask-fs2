@@ -1,14 +1,14 @@
+import hashlib
+import mimetypes
+
+import pytest
 from gridfs import GridFS
 from pymongo import MongoClient
-import hashlib
-
-from .test_backend_mixin import BackendTestCase
 
 from flask_fs.backends.gridfs import GridFsBackend
 from flask_fs.storage import Config
 
-import pytest
-import mimetypes
+from .test_backend_mixin import BackendTestCase
 
 TEST_DB = "fstest"
 

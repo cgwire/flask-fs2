@@ -1,17 +1,17 @@
-import os
-import time
-import typing
 import base64
 import binascii
 import io
+import os
 import tempfile
+import time
+import typing
+from pathlib import Path
 
-from cryptography.fernet import InvalidToken
 from cryptography.exceptions import InvalidSignature
+from cryptography.fernet import InvalidToken
 from cryptography.hazmat.primitives import hashes, padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.hmac import HMAC
-from pathlib import Path
 
 # Fernet's tolerance, kept here: cryptography 51 removed its private constant.
 _MAX_CLOCK_SKEW = 60

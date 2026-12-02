@@ -3,12 +3,11 @@ import hashlib
 import logging
 import os
 import shutil
-
 from datetime import datetime
 
 from flask import current_app, send_from_directory
-from werkzeug.utils import cached_property
 from werkzeug.datastructures import FileStorage
+from werkzeug.utils import cached_property
 
 from flask_fs import files
 

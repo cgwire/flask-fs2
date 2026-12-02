@@ -1,16 +1,13 @@
 import logging
 
-from .test_backend_mixin import BackendTestCase
+import boto3
+import pytest
+from botocore.exceptions import ClientError
 
 from flask_fs.backends.s3 import S3Backend
 from flask_fs.storage import Config
 
-import boto3
-
-from botocore.exceptions import ClientError
-
-import pytest
-
+from .test_backend_mixin import BackendTestCase
 
 # Hide over verbose boto3 logging
 logging.getLogger("boto3").setLevel(logging.WARNING)

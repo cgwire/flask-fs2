@@ -1,6 +1,6 @@
-from invoke import run, task
+from os.path import abspath, dirname, join
 
-from os.path import join, abspath, dirname
+from invoke import run, task
 
 ROOT = abspath(join(dirname(__file__)))
 

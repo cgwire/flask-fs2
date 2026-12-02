@@ -2,7 +2,7 @@ from os.path import join
 
 from flask import url_for
 
-from flask_fs import Storage, DEFAULTS, NONE
+from flask_fs import DEFAULTS, NONE, Storage
 from flask_fs.backends.local import LocalBackend
 
 

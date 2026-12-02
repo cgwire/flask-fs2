@@ -1,11 +1,9 @@
 import codecs
 import io
 import logging
-
 from contextlib import contextmanager
 
 import boto3
-
 from botocore.exceptions import ClientError
 
 from . import BaseBackend

@@ -1,10 +1,9 @@
 import io
 
+import pytest
 from flask import url_for
 
 import flask_fs as fs
-
-import pytest
 
 
 def test_by_name(app, mock_backend):

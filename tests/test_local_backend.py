@@ -1,10 +1,11 @@
-import pytest
 import os
 
-from .test_backend_mixin import BackendTestCase
+import pytest
 
 from flask_fs.backends.local import LocalBackend
 from flask_fs.storage import Config
+
+from .test_backend_mixin import BackendTestCase
 
 
 class LocalBackendTest(BackendTestCase):
