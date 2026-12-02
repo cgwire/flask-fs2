@@ -259,6 +259,9 @@ class SwiftBackend(BaseBackend):
 
     def write(self, filename, content):
         binary = self.as_binary(content)
+        if isinstance(binary, (bytes, bytearray)):
+            # swiftclient sends again only a content that it can rewind.
+            binary = io.BytesIO(binary)
         content_length, etag = self._precompute(binary)
 
         with self._borrow() as conn:

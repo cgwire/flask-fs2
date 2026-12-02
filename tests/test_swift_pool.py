@@ -396,3 +396,25 @@ def test_etag_mismatch_raises_and_keeps_the_object(
 def test_invalid_etag_mismatch_policy(container_name):
     with pytest.raises(ValueError):
         SwiftBackend(container_name, _config(etag_mismatch_policy="ignore"))
+
+
+def test_write_sends_bytes_again_after_a_server_error(
+    container_name, monkeypatch
+):
+    backend = SwiftBackend(container_name, _config())
+    original = swiftclient.client.put_object
+    calls = []
+
+    def fail_once(*args, **kwargs):
+        calls.append(args)
+        if len(calls) == 1:
+            raise swiftclient.ClientException("busy", http_status=503)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(swiftclient.client, "put_object", fail_once)
+    monkeypatch.setattr(swiftclient.client, "sleep", lambda seconds: None)
+
+    backend.write("retried", b"hello world")
+
+    assert len(calls) == 2
+    assert backend.read("retried") == b"hello world"
