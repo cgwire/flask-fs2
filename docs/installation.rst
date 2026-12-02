@@ -27,5 +27,5 @@ The development version can be downloaded from
     $ pip install -e '.[dev]'
 
 
-Flask-FS2 requires Python 3.10 or later.
+Flask-FS2 requires Python 3.11 or later.
 It also works with PyPy3.

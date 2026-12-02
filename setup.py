@@ -47,10 +47,9 @@ setup(
     maintainer="CG Wire",
     maintainer_email="support@cg-wire.com",
     packages=find_packages(),
-    python_requires=">=3.10",
+    python_requires=">=3.11",
     include_package_data=True,
     install_requires=pip("install.pip"),
-    tests_require=tests_require,
     extras_require={
         "test": tests_require,
         "s3": s3_require,
@@ -72,8 +71,7 @@ setup(
         ]
     },
     license="MIT",
-    license_files="LICENSE",
-    use_2to3=False,
+    license_files=["LICENSE"],
     zip_safe=False,
     keywords="",
     classifiers=[
@@ -84,7 +82,6 @@ setup(
         "Intended Audience :: Developers",
         "Topic :: System :: Software Distribution",
         "Programming Language :: Python",
-        "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
@@ -93,6 +90,5 @@ setup(
         "Programming Language :: Python :: Implementation :: PyPy",
         "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
         "Topic :: Software Development :: Libraries :: Python Modules",
-        "License :: OSI Approved :: MIT License",
     ],
 )
