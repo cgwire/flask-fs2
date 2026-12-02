@@ -99,6 +99,16 @@ class BackendTestCase(object):
             data += chunk
         assert data == self.b(content)
 
+    def test_read_chunks_of_the_given_size(self, faker):
+        content = bytes(faker.binary(length=5000))
+        self.put_file("file.test", content)
+
+        chunks = list(self.backend.read_chunks("file.test", 1024))
+
+        assert len(chunks) > 1
+        assert max(len(chunk) for chunk in chunks) <= 1024
+        assert b"".join(chunks) == content
+
     def test_write_text(self, faker):
         content = str(faker.sentence())
         self.backend.write("test.txt", content)
