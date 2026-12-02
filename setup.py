@@ -33,7 +33,6 @@ swift_require = pip("swift.pip")
 gridfs_require = pip("gridfs.pip")
 all_require = s3_require + swift_require + gridfs_require
 tests_require = pip("test.pip")
-doc_require = pip("doc.pip")
 qa_require = pip("qa.pip")
 ci_require = pip("ci.pip")
 dev_require = pip("develop.pip")
@@ -54,7 +53,6 @@ setup(
     install_requires=pip("install.pip"),
     tests_require=tests_require,
     extras_require={
-        "doc": doc_require,
         "test": tests_require,
         "s3": s3_require,
         "swift": swift_require,

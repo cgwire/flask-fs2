@@ -49,8 +49,8 @@ Expect the following settings:
 Custom backends
 ---------------
 
-Flask-FS allows you to defined your own backend
-by extending the :class:`~flask_fs.backends.BaseBackend` class.
+Flask-FS2 allows you to define your own backend
+by extending the ``flask_fs.backends.BaseBackend`` class.
 
 You need to register your backend using setuptools entrypoints in your ``setup.py``:
 

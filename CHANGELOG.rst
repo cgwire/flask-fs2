@@ -7,6 +7,9 @@ Current
 - Crypto: no longer import private names from ``cryptography``.
   ``cryptography`` 51 removed ``fernet._MAX_CLOCK_SKEW``, so importing
   ``flask_fs.crypto`` or any backend failed with an ``ImportError``.
+- Docs: drop the Sphinx build and the ``doc`` extra. The documentation now
+  lives in ``docs/`` as plain reStructuredText, readable on GitHub, with the
+  ``flask-fs2`` install instructions and links.
 - Swift backend: per-process ``Connection`` pool (``gevent.queue.Queue`` with
   stdlib ``queue.Queue`` fallback) so concurrent greenlets and threads no
   longer share a single ``swiftclient.Connection``. Fixes sporadic 400s,

@@ -17,7 +17,6 @@ def clean(ctx, docs=False, bytecode=False, extra=""):
         "build",
         "dist",
         "cover",
-        "docs/_build",
         "**/*.pyc",
         "*.egg-info",
         ".tox",
@@ -74,19 +73,12 @@ def qa(ctx):
 
 
 @task
-def doc(ctx):
-    """Build the documentation"""
-    with ctx.cd(ROOT):
-        ctx.run("cd docs && make html", pty=True)
-
-
-@task
 def dist(ctx):
     """Package for distribution"""
     with ctx.cd(ROOT):
         ctx.run("python setup.py sdist bdist_wheel", pty=True)
 
 
-@task(start, tox, doc, qa, dist, default=True)
+@task(start, tox, qa, dist, default=True)
 def all(ctx):
     """Run tests, reports and packaging"""

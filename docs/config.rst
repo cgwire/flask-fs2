@@ -1,7 +1,7 @@
 Configuration
 =============
 
-Flask-FS expose both global and by storage settings.
+Flask-FS2 exposes both global and by storage settings.
 
 Global configuration
 --------------------
@@ -11,7 +11,7 @@ FS_SERVE
 
 **default**: ``DEBUG``
 
-A boolean whether or not Flask-FS should serve files
+A boolean whether or not Flask-FS2 should serve files
 
 
 FS_ROOT
