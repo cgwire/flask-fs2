@@ -485,3 +485,20 @@ def test_read_chunks_of_a_missing_file_keeps_the_connection(container_name):
         backend.read_chunks("missing")
 
     assert backend._pool.get_nowait() is conn
+
+
+def test_delete_fails_when_swift_cannot_tell_if_the_file_exists(
+    container_name, monkeypatch
+):
+    backend = SwiftBackend(container_name, _config(retries=0))
+    backend.write("kept", b"hello world")
+
+    def busy(*args, **kwargs):
+        raise swiftclient.ClientException("busy", http_status=503)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(swiftclient.client, "head_object", busy)
+        with pytest.raises(swiftclient.ClientException):
+            backend.delete("kept")
+
+    assert backend.exists("kept")

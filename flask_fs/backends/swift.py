@@ -330,7 +330,9 @@ class SwiftBackend(BaseBackend):
         try:
             conn.head_object(self.name, filename)
             return True
-        except swiftclient.ClientException:
+        except swiftclient.ClientException as error:
+            if error.http_status != 404:
+                raise
             return False
 
     def copy(self, filename, target):
