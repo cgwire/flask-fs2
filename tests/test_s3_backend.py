@@ -98,3 +98,22 @@ def test_s3_backend_passes_its_settings_to_boto3(mocker):
         aws_secret_access_key=S3_SECRET_KEY,
     )
     assert resource.call_args.kwargs["config"].signature_version == "s3v4"
+
+
+def test_s3_backend_passes_its_timeout_and_retries_to_boto3(mocker):
+    session = mocker.patch("flask_fs.backends.s3.boto3.session.Session")
+    config = Config(
+        endpoint=S3_SERVER,
+        region=S3_REGION,
+        access_key=S3_ACCESS_KEY,
+        secret_key=S3_SECRET_KEY,
+        timeout="0.5",
+        retries="0",
+    )
+
+    S3Backend("test", config)
+
+    s3config = session.return_value.resource.call_args.kwargs["config"]
+    assert s3config.connect_timeout == 0.5
+    assert s3config.read_timeout == 0.5
+    assert s3config.retries == {"max_attempts": 0}

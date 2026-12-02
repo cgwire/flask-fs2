@@ -25,13 +25,26 @@ class S3Backend(BaseBackend):
     - `secret_key`: The secret key of the AWS credentials.
     - `create_bucket`: If True, create the bucket if it does not exist.
       It is optional. The default value is False.
+    - `timeout`: The time in seconds that a request waits for the connection,
+      then for each part of the answer. It is optional. The default value
+      is the value of boto3 (60 seconds).
+    - `retries`: The number of times that boto3 sends a failed request
+      again. It is optional. The default value is the value of boto3.
     """
 
     def __init__(self, name, config):
         super(S3Backend, self).__init__(name, config)
 
         self.session = boto3.session.Session()
-        self.s3config = boto3.session.Config(signature_version="s3v4")
+        options = {"signature_version": "s3v4"}
+        timeout = getattr(config, "timeout", None)
+        if timeout is not None:
+            options["connect_timeout"] = float(timeout)
+            options["read_timeout"] = float(timeout)
+        retries = getattr(config, "retries", None)
+        if retries is not None:
+            options["retries"] = {"max_attempts": int(retries)}
+        self.s3config = boto3.session.Config(**options)
 
         self.s3 = self.session.resource(
             "s3",
