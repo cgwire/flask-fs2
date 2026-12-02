@@ -25,13 +25,26 @@ class S3Backend(BaseBackend):
     - `secret_key`: The secret key of the AWS credentials.
     - `create_bucket`: If True, create the bucket if it does not exist.
       It is optional. The default value is False.
+    - `timeout`: The time in seconds that a request waits for the connection,
+      then for each part of the answer. It is optional. The default value
+      is the value of boto3 (60 seconds).
+    - `retries`: The number of times that boto3 sends a failed request
+      again. It is optional. The default value is the value of boto3.
     """
 
     def __init__(self, name, config):
         super(S3Backend, self).__init__(name, config)
 
         self.session = boto3.session.Session()
-        self.s3config = boto3.session.Config(signature_version="s3v4")
+        options = {"signature_version": "s3v4"}
+        timeout = getattr(config, "timeout", None)
+        if timeout is not None:
+            options["connect_timeout"] = float(timeout)
+            options["read_timeout"] = float(timeout)
+        retries = getattr(config, "retries", None)
+        if retries is not None:
+            options["retries"] = {"max_attempts": int(retries)}
+        self.s3config = boto3.session.Config(**options)
 
         self.s3 = self.session.resource(
             "s3",
@@ -68,14 +81,22 @@ class S3Backend(BaseBackend):
 
     def exists(self, filename):
         """
-        Return True if the given file exists. Also return False when the
-        request fails for a different reason.
+        Return True if the given file exists, and False if S3 answers that it
+        does not. If S3 cannot tell, raise its error: a failure is not an
+        absent file.
         """
         try:
             self.bucket.Object(filename).load()
-        except ClientError:
+        except ClientError as error:
+            if error.response["Error"]["Code"] != "404":
+                raise
             return False
         return True
+
+    def is_missing(self, filename, error):
+        if not isinstance(error, ClientError):
+            return False
+        return error.response["Error"]["Code"] in ("404", "NoSuchKey")
 
     @contextmanager
     def open(self, filename, mode="r", encoding="utf8"):

@@ -65,6 +65,38 @@ class S3BackendTest(BackendTestCase):
         except ClientError:
             return False
 
+    def requests_of(self, call):
+        requests = []
+        events = self.backend.s3.meta.client.meta.events
+        events.register(
+            "before-call.s3",
+            lambda model, **kwargs: requests.append(model.name),
+        )
+        call()
+        return requests
+
+    def test_is_missing_makes_no_request_and_refuses_a_failure(self):
+        self.put_file("file.test", "test")
+        busy = ClientError({"Error": {"Code": "503"}}, "GetObject")
+
+        requests = self.requests_of(
+            lambda: self.backend.is_missing("file.test", busy)
+        )
+
+        assert requests == []
+        assert not self.backend.is_missing("file.test", busy)
+        assert not self.backend.is_missing("file.test", OSError("reset"))
+
+    def test_exists_fails_when_s3_cannot_tell_if_the_file_exists(self, mocker):
+        self.put_file("file.test", "test")
+        busy = ClientError({"Error": {"Code": "503"}}, "HeadObject")
+        mocker.patch.object(
+            self.backend.s3.meta.client, "head_object", side_effect=busy
+        )
+
+        with pytest.raises(ClientError):
+            self.backend.exists("file.test")
+
 
 def test_s3_backend_passes_its_settings_to_boto3(mocker):
     """The S3 server of the tests accepts any credentials: check them here."""
@@ -88,3 +120,22 @@ def test_s3_backend_passes_its_settings_to_boto3(mocker):
         aws_secret_access_key=S3_SECRET_KEY,
     )
     assert resource.call_args.kwargs["config"].signature_version == "s3v4"
+
+
+def test_s3_backend_passes_its_timeout_and_retries_to_boto3(mocker):
+    session = mocker.patch("flask_fs.backends.s3.boto3.session.Session")
+    config = Config(
+        endpoint=S3_SERVER,
+        region=S3_REGION,
+        access_key=S3_ACCESS_KEY,
+        secret_key=S3_SECRET_KEY,
+        timeout="0.5",
+        retries="0",
+    )
+
+    S3Backend("test", config)
+
+    s3config = session.return_value.resource.call_args.kwargs["config"]
+    assert s3config.connect_timeout == 0.5
+    assert s3config.read_timeout == 0.5
+    assert s3config.retries == {"max_attempts": 0}

@@ -1,11 +1,15 @@
 import gc
 import io
 import queue
+import threading
+import time
 
 import pytest
 
 try:
     import gevent
+    import gevent.monkey
+    import gevent.queue
 
     HAS_GEVENT = True
 except ImportError:
@@ -83,6 +87,16 @@ def container_name(request, admin_conn):
 
 
 @pytest.fixture
+def gevent_patched_threads(monkeypatch):
+    """
+    Make the backend see a process where gevent replaced the threads, as in
+    a gevent worker. The pool then waits for a slot without blocking the
+    other greenlets.
+    """
+    monkeypatch.setattr(gevent.monkey, "is_module_patched", lambda name: True)
+
+
+@pytest.fixture
 def backend(container_name):
     return SwiftBackend(container_name, _config())
 
@@ -151,7 +165,7 @@ def test_etag_mismatch_raises_and_deletes(container_name, monkeypatch):
     assert not backend.exists("bad-etag")
 
 
-def test_pool_size_respected(container_name):
+def test_pool_size_respected(container_name, gevent_patched_threads):
     created = []
 
     class CountingBackend(SwiftBackend):
@@ -396,3 +410,149 @@ def test_etag_mismatch_raises_and_keeps_the_object(
 def test_invalid_etag_mismatch_policy(container_name):
     with pytest.raises(ValueError):
         SwiftBackend(container_name, _config(etag_mismatch_policy="ignore"))
+
+
+def test_write_sends_bytes_again_after_a_server_error(
+    container_name, monkeypatch
+):
+    backend = SwiftBackend(container_name, _config())
+    original = swiftclient.client.put_object
+    calls = []
+
+    def fail_once(*args, **kwargs):
+        calls.append(args)
+        if len(calls) == 1:
+            # The first try reads the content, then fails: the second try
+            # must start from the first byte again.
+            args[4].read()
+            raise swiftclient.ClientException("busy", http_status=503)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(swiftclient.client, "put_object", fail_once)
+    monkeypatch.setattr(swiftclient.client, "sleep", lambda seconds: None)
+
+    backend.write("retried", b"hello world")
+
+    assert len(calls) == 2
+    assert backend.read("retried") == b"hello world"
+
+
+def test_pool_gives_slots_to_plain_threads(container_name):
+    backend = SwiftBackend(
+        container_name, _config(pool_size=2, pool_timeout=2)
+    )
+    errors = []
+
+    def borrow():
+        try:
+            for _ in range(5):
+                with backend._borrow():
+                    time.sleep(0.01)
+        except Exception as error:
+            errors.append(error)
+
+    threads = [threading.Thread(target=borrow) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+
+
+def test_pool_uses_the_gevent_queue_when_gevent_patches_the_threads(
+    container_name, gevent_patched_threads
+):
+    backend = SwiftBackend(container_name, _config())
+
+    assert isinstance(backend._pool, gevent.queue.LifoQueue)
+
+
+def test_pool_uses_the_last_connection_again(container_name):
+    backend = SwiftBackend(container_name, _config(pool_size=3))
+
+    with backend._borrow() as first:
+        pass
+    with backend._borrow() as second:
+        pass
+
+    assert second is first
+
+
+def test_read_chunks_of_a_missing_file_keeps_the_connection(container_name):
+    backend = SwiftBackend(container_name, _config(pool_size=1))
+    with backend._borrow() as conn:
+        pass
+
+    with pytest.raises(swiftclient.ClientException):
+        backend.read_chunks("missing")
+
+    assert backend._pool.get_nowait() is conn
+
+
+def test_delete_fails_when_swift_cannot_tell_if_the_file_exists(
+    container_name, monkeypatch
+):
+    backend = SwiftBackend(container_name, _config(retries=0))
+    backend.write("kept", b"hello world")
+
+    def busy(*args, **kwargs):
+        raise swiftclient.ClientException("busy", http_status=503)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(swiftclient.client, "head_object", busy)
+        with pytest.raises(swiftclient.ClientException):
+            backend.delete("kept")
+
+    assert backend.exists("kept")
+
+
+def test_exists_fails_when_swift_cannot_tell_if_the_file_exists(
+    container_name, monkeypatch
+):
+    backend = SwiftBackend(container_name, _config(retries=0, pool_size=1))
+    backend.write("kept", b"hello world")
+
+    def busy(*args, **kwargs):
+        raise swiftclient.ClientException("busy", http_status=503)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(swiftclient.client, "head_object", busy)
+        with pytest.raises(swiftclient.ClientException):
+            backend.exists("kept")
+
+    assert backend._pool.qsize() == 1
+    assert backend.exists("kept")
+    assert not backend.exists("missing")
+
+
+def test_is_missing_makes_no_request_and_refuses_a_failure(
+    container_name, monkeypatch
+):
+    backend = SwiftBackend(container_name, _config())
+    backend.write("kept", b"hello world")
+    busy = swiftclient.ClientException("busy", http_status=503)
+    missing = swiftclient.ClientException("not found", http_status=404)
+    monkeypatch.setattr(backend, "_acquire_slot", None)
+
+    assert not backend.is_missing("kept", busy)
+    assert not backend.is_missing("kept", OSError("connection reset"))
+    assert backend.is_missing("missing", missing)
+
+
+def test_finalizer_of_a_dropped_stream_can_use_the_pool_in_its_own_thread(
+    container_name,
+):
+    from flask_fs.backends.swift import _release_abandoned_slot
+
+    backend = SwiftBackend(container_name, _config(pool_size=1))
+    backend._acquire_slot()
+
+    # The garbage collector can run the finalizer while the thread holds
+    # the lock of the queue.
+    with backend._pool.mutex:
+        assert backend._pool.mutex.acquire(blocking=False)
+        backend._pool.mutex.release()
+        _release_abandoned_slot(backend._pool, _FakeConnection())
+
+    assert backend._pool.get_nowait() is None

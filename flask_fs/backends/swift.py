@@ -1,6 +1,8 @@
 import hashlib
 import io
 import logging
+import queue
+import threading
 import weakref
 from contextlib import contextmanager
 
@@ -8,10 +10,9 @@ import swiftclient
 from dateutil import parser
 
 try:
-    from gevent.queue import Empty as _QueueEmpty, Queue as _Queue
+    from gevent import monkey as _monkey, queue as _gevent_queue
 except ImportError:
-    from queue import Queue as _Queue
-    from queue import Empty as _QueueEmpty
+    _monkey = None
 
 from . import BaseBackend
 
@@ -39,6 +40,37 @@ def _md5(data):
         return hashlib.md5(data, usedforsecurity=False)
     except TypeError:
         return hashlib.md5(data)
+
+
+class _ThreadPoolQueue(queue.LifoQueue):
+    """
+    A LifoQueue with a lock that its own thread can take again.
+
+    The garbage collector can run the finalizer of a dropped stream at any
+    moment, also when the thread is in ``put()`` or ``get()`` and holds the
+    lock. With the usual lock, the ``put()`` of the finalizer then waits
+    for ever.
+    """
+
+    def __init__(self, maxsize=0):
+        super().__init__(maxsize)
+        self.mutex = threading.RLock()
+        self.not_empty = threading.Condition(self.mutex)
+        self.not_full = threading.Condition(self.mutex)
+        self.all_tasks_done = threading.Condition(self.mutex)
+
+
+def _new_pool(size):
+    """
+    Return the queue that holds the slots of a pool. The pool gives the
+    slot that it got last: a sequence of calls uses one Connection again
+    and does not open one Connection for each slot.
+    """
+    # A gevent queue does not wake a caller that waits in a different OS
+    # thread. Use it only when gevent replaced the threads with greenlets.
+    if _monkey is not None and _monkey.is_module_patched("threading"):
+        return _gevent_queue.LifoQueue(maxsize=size)
+    return _ThreadPoolQueue(maxsize=size)
 
 
 class PoolExhaustedError(Exception):
@@ -131,7 +163,7 @@ class SwiftBackend(BaseBackend):
             )
         self._etag_mismatch_policy = policy
 
-        self._pool = _Queue(maxsize=self._pool_size)
+        self._pool = _new_pool(self._pool_size)
         for _ in range(self._pool_size):
             self._pool.put(None)
 
@@ -156,7 +188,7 @@ class SwiftBackend(BaseBackend):
     def _acquire_slot(self):
         try:
             return self._pool.get(timeout=self._pool_timeout)
-        except _QueueEmpty:
+        except queue.Empty:
             raise PoolExhaustedError(
                 "Swift connection pool exhausted after %.1fs "
                 "(pool_size=%d) — likely slot leak from an unclosed "
@@ -200,23 +232,21 @@ class SwiftBackend(BaseBackend):
 
     def exists(self, filename):
         """
-        Return True if the given file exists. If Swift returns an error that is
-        not a 404, log it and return False.
+        Return True if the given file exists, and False if Swift answers that
+        it does not. If Swift cannot tell, raise its error: a failure is not
+        an absent file.
         """
         with self._borrow() as conn:
             try:
                 conn.head_object(self.name, filename)
                 return True
-            except swiftclient.ClientException as e:
-                status = getattr(e, "http_status", None)
-                if status not in (404, None):
-                    log.error(
-                        "Error checking existence of %s in %s: %s",
-                        filename,
-                        self.name,
-                        e,
-                    )
+            except swiftclient.ClientException as error:
+                if error.http_status != 404:
+                    raise
                 return False
+
+    def is_missing(self, filename, error):
+        return getattr(error, "http_status", None) == 404
 
     @contextmanager
     def open(self, filename, mode="r", encoding="utf8"):
@@ -252,13 +282,18 @@ class SwiftBackend(BaseBackend):
             _, data = conn.get_object(
                 self.name, filename, resp_chunk_size=chunks_size
             )
-        except Exception:
-            self._release(conn, healthy=False)
+        except Exception as error:
+            # After a 404, the Connection is ready for the next request.
+            missing = getattr(error, "http_status", None) == 404
+            self._release(conn, healthy=missing)
             raise
         return _PoolReleasingStream(data, self._pool, conn)
 
     def write(self, filename, content):
         binary = self.as_binary(content)
+        if isinstance(binary, (bytes, bytearray)):
+            # swiftclient sends again only a content that it can rewind.
+            binary = io.BytesIO(binary)
         content_length, etag = self._precompute(binary)
 
         with self._borrow() as conn:
@@ -312,7 +347,9 @@ class SwiftBackend(BaseBackend):
         try:
             conn.head_object(self.name, filename)
             return True
-        except swiftclient.ClientException:
+        except swiftclient.ClientException as error:
+            if error.http_status != 404:
+                raise
             return False
 
     def copy(self, filename, target):

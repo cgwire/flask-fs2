@@ -1,3 +1,5 @@
+import io
+
 import pytest
 import swiftclient
 
@@ -62,3 +64,10 @@ class SwiftBackendTest(BackendTestCase):
             return True
         except swiftclient.ClientException:
             return False
+
+    def test_save_text_stream(self, faker):
+        content = str(faker.sentence())
+
+        self.backend.save(io.StringIO(content), "test.txt")
+
+        self.assert_text_equal("test.txt", content)

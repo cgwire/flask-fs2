@@ -51,9 +51,15 @@ class GridFsBackend(BaseBackend):
         return f.read()
 
     def read_chunks(self, filename, chunk_size=1024 * 1024):
-        f = self.fs.get_last_version(filename)
-        while data := f.read(chunk_size):
-            yield data
+        # Find the file at the call: a missing file fails here, and not at
+        # the first chunk.
+        file = self.fs.get_last_version(filename)
+
+        def chunks():
+            while data := file.read(chunk_size):
+                yield data
+
+        return chunks()
 
     def write(self, filename, content):
         kwargs = {"filename": filename}

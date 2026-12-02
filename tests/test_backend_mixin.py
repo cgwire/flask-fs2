@@ -1,5 +1,21 @@
 import hashlib
+import io
 from datetime import datetime
+
+import pytest
+
+
+class PartReads(io.BytesIO):
+    """
+    A file that records the size of the largest read.
+    """
+
+    largest_read = 0
+
+    def read(self, size=-1):
+        data = super().read(size)
+        self.largest_read = max(self.largest_read, len(data))
+        return data
 
 
 class BackendTestCase(object):
@@ -109,6 +125,24 @@ class BackendTestCase(object):
         assert max(len(chunk) for chunk in chunks) <= 1024
         assert b"".join(chunks) == content
 
+    def test_is_missing_finds_the_error_of_a_missing_file(self):
+        with pytest.raises(Exception) as read:
+            self.backend.read("missing.test")
+        with pytest.raises(Exception) as copy:
+            self.backend.copy("missing.test", "other.test")
+
+        assert self.backend.is_missing("missing.test", read.value)
+        assert self.backend.is_missing("missing.test", copy.value)
+
+    def test_is_missing_refuses_a_failure_on_a_file_that_exists(self):
+        self.put_file("file.test", "test")
+
+        assert not self.backend.is_missing("file.test", OSError("reset"))
+
+    def test_read_chunks_of_a_missing_file_fails_at_the_call(self):
+        with pytest.raises(Exception):
+            self.backend.read_chunks("missing.test")
+
     def test_write_text(self, faker):
         content = str(faker.sentence())
         self.backend.write("test.txt", content)
@@ -161,6 +195,24 @@ class BackendTestCase(object):
         assert not self.file_exists("test/file.01")
         assert not self.file_exists("test/file.02")
         assert not self.file_exists("test")
+
+    def test_write_reads_a_large_file_by_parts(self, faker):
+        content = bytes(faker.binary(length=3 * 1024 * 1024))
+        file = PartReads(content)
+
+        self.backend.write("large.bin", file)
+
+        self.assert_bin_equal("large.bin", content)
+        assert file.largest_read <= 1024 * 1024
+
+    def test_save_reads_a_large_file_by_parts(self, faker):
+        content = bytes(faker.binary(length=3 * 1024 * 1024))
+        file = PartReads(content)
+
+        self.backend.save(file, "large.bin")
+
+        self.assert_bin_equal("large.bin", content)
+        assert file.largest_read <= 1024 * 1024
 
     def test_save_content(self, faker, utils):
         content = str(faker.sentence())

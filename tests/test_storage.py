@@ -89,6 +89,8 @@ def test_read(app, mock_backend):
     backend.read.return_value = "content"
 
     assert storage.read("file.test") == "content"
+    # One request to the backend: no check of the file before the read.
+    backend.exists.assert_not_called()
 
 
 def test_read_encrypted(app, mock_encrypted_backend):
@@ -117,6 +119,7 @@ def test_read_chunks(app, mock_backend):
     for chunk in storage.read_chunks("file.test"):
         data += chunk
     assert data == "content"
+    backend.exists.assert_not_called()
 
 
 def test_read_chunks_encrypted(app, mock_encrypted_backend):
@@ -148,10 +151,29 @@ def test_read_not_found(app, mock_backend):
     app.configure(storage)
 
     backend = mock_backend.return_value
-    backend.exists.return_value = False
+    backend.read.side_effect = OSError("no such file")
+    backend.is_missing.return_value = True
 
     with pytest.raises(fs.FileNotFound):
         storage.read("file.test")
+
+
+def test_read_keeps_the_error_of_the_backend_when_the_file_exists(
+    app, mock_backend
+):
+    storage = fs.Storage("test")
+    app.configure(storage)
+
+    backend = mock_backend.return_value
+    backend.read.side_effect = OSError("connection reset")
+    backend.is_missing.return_value = False
+
+    with pytest.raises(OSError):
+        storage.read("file.test")
+
+    backend.is_missing.assert_called_with(
+        "file.test", backend.read.side_effect
+    )
 
 
 def test_read_chunks_not_found(app, mock_backend):
@@ -159,7 +181,8 @@ def test_read_chunks_not_found(app, mock_backend):
     app.configure(storage)
 
     backend = mock_backend.return_value
-    backend.exists.return_value = False
+    backend.read_chunks.side_effect = OSError("no such file")
+    backend.is_missing.return_value = True
 
     with pytest.raises(fs.FileNotFound):
         storage.read_chunks("file.test")
@@ -649,12 +672,11 @@ def test_copy(app, mock_backend):
     app.configure(storage)
 
     backend = mock_backend.return_value
-    backend.exists.return_value = True
 
     storage.copy("file.test", "other.test")
 
-    backend.exists.assert_called_with("file.test")
     backend.copy.assert_called_with("file.test", "other.test")
+    backend.exists.assert_not_called()
 
 
 def test_copy_not_found(app, mock_backend):
@@ -662,9 +684,20 @@ def test_copy_not_found(app, mock_backend):
     app.configure(storage)
 
     backend = mock_backend.return_value
-    backend.exists.return_value = False
+    backend.copy.side_effect = OSError("no such file")
+    backend.is_missing.return_value = True
 
     with pytest.raises(fs.FileNotFound):
         storage.copy("file.test", "other.test")
 
-    backend.copy.assert_not_called()
+
+def test_missing_file_on_a_real_backend(app, tmp_path):
+    storage = fs.Storage("test")
+    app.configure(storage, FS_ROOT=str(tmp_path))
+
+    with pytest.raises(fs.FileNotFound):
+        storage.read("missing.txt")
+    with pytest.raises(fs.FileNotFound):
+        storage.read_chunks("missing.txt")
+    with pytest.raises(fs.FileNotFound):
+        storage.copy("missing.txt", "other.txt")

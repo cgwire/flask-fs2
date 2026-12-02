@@ -4,6 +4,42 @@ Changelog
 Current
 -------
 
+- Swift and S3 backends: ``exists()`` now raises the error of the service
+  when the service cannot tell if the file exists (a 503, a refused
+  access). Before, it returned ``False``, and ``Storage.read()`` raised
+  ``FileNotFound`` for a file that exists. A 404 still gives ``False``.
+- Storage: ``read()``, ``read_chunks()`` and ``copy()`` no longer make a
+  request to find if the file exists before the operation. After a failure,
+  the new ``is_missing()`` method of the backend tells if the file is
+  absent, and the storage then raises ``FileNotFound``. The local and
+  GridFS backends now raise the error of a missing file at the call of
+  ``read_chunks()``, and not at the first chunk.
+
+  - A failure that is not a missing file keeps the error of the backend.
+    Before, it was ``FileNotFound`` when ``exists()`` returned ``False``:
+    a bucket that does not exist, a refused access, a directory read as a
+    file.
+  - A backend that is not part of Flask-FS2 must raise the error of a
+    missing file at the call of ``read_chunks()``. If it raises it at the
+    first chunk, the caller gets this error and not ``FileNotFound``.
+  - A test that replaces the backend with a mock must set the answer of
+    ``is_missing()``. If not, all the failures become ``FileNotFound``.
+- Swift backend: ``write()`` sends ``bytes`` again after a failure that does
+  not last, as it does for a file. Before, one 503 made the write fail.
+- Swift backend: the connection pool works with plain threads when gevent
+  is installed. Before, a thread that waited for a connection got
+  ``PoolExhaustedError``. The pool uses the gevent queue only when gevent
+  patched the threads.
+- Swift backend: the pool gives its last connection first, and
+  ``read_chunks()`` keeps its connection after a 404. A sequence of calls
+  uses one connection and authenticates one time.
+- Swift backend: ``delete()`` raises the error when Swift cannot tell if the
+  file exists. Before, it deleted nothing and raised no error.
+- Backends: ``save()`` on the S3, Swift and GridFS backends, and ``write()``
+  of a stream on the local backend, no longer hold the full file in memory.
+- S3 backend: new optional ``timeout`` and ``retries`` settings
+  (``FS_S3_TIMEOUT``, ``FS_S3_RETRIES``). The timeout is in seconds and
+  accepts a fraction.
 - Crypto: ``encrypt_file()`` no longer closes a stream that the caller gave.
   Thus ``Storage.write()`` accepts a ``FileStorage`` on an encrypted storage,
   and the caller closes its own streams.
