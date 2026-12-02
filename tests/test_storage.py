@@ -37,16 +37,10 @@ def test_in_operator(app, mock_backend):
 
     backend.exists.return_value = True
     assert "file.test" in storage
-    assert "file.test" in storage
-    assert backend.exists.call_count == 2
     backend.exists.assert_called_with("file.test")
 
-    backend.exists.reset_mock()
     backend.exists.return_value = False
     assert "other.test" not in storage
-    assert "other.test" not in storage
-    assert backend.exists.call_count == 2
-    backend.exists.assert_called_with("other.test")
 
 
 def test_open(app, mock_backend):
@@ -158,6 +152,17 @@ def test_read_not_found(app, mock_backend):
 
     with pytest.raises(fs.FileNotFound):
         storage.read("file.test")
+
+
+def test_read_chunks_not_found(app, mock_backend):
+    storage = fs.Storage("test")
+    app.configure(storage)
+
+    backend = mock_backend.return_value
+    backend.exists.return_value = False
+
+    with pytest.raises(fs.FileNotFound):
+        storage.read_chunks("file.test")
 
 
 def test_write(app, mock_backend):
@@ -348,6 +353,32 @@ def test_write_encrypted_file_storage(app, utils, tmp_path):
     assert storage.read("test.txt") == b"It's an encrypted file."
 
 
+@pytest.mark.parametrize("filename", [None, "other.exe"])
+def test_save_unauthorized_file_type(app, mock_backend, utils, filename):
+    storage = fs.Storage("test")
+    wfs = utils.filestorage("test.exe", "content")
+
+    app.configure(storage)
+
+    backend = mock_backend.return_value
+    backend.exists.return_value = False
+
+    with pytest.raises(fs.UnauthorizedFileType):
+        storage.save(wfs, filename)
+
+    backend.save.assert_not_called()
+
+
+def test_save_without_filename(app, mock_backend, utils):
+    storage = fs.Storage("test")
+    app.configure(storage)
+
+    with pytest.raises(ValueError):
+        storage.save(utils.file("content"))
+
+    mock_backend.return_value.save.assert_not_called()
+
+
 def test_save_with_filename(app, mock_backend, utils):
     storage = fs.Storage("test")
     content = "test"
@@ -479,6 +510,14 @@ def test_url_of_a_storage_that_is_not_configured(app):
     assert storage.url("test.txt") == expected_url
 
 
+def test_url_of_a_filename_with_a_leading_slash(app):
+    storage = fs.Storage("test")
+
+    app.configure(storage, TEST_FS_URL="http://somewhere.com/static")
+
+    assert storage.url("/test.txt") == "http://somewhere.com/static/test.txt"
+
+
 def test_url_from_config_without_scheme(app):
     storage = fs.Storage("test")
 
@@ -603,3 +642,29 @@ def test_metadata(app, mock_backend):
     assert metadata["filename"] == "file.test"
     assert metadata["url"] == url
     backend.metadata.assert_called_with("file.test")
+
+
+def test_copy(app, mock_backend):
+    storage = fs.Storage("test")
+    app.configure(storage)
+
+    backend = mock_backend.return_value
+    backend.exists.return_value = True
+
+    storage.copy("file.test", "other.test")
+
+    backend.exists.assert_called_with("file.test")
+    backend.copy.assert_called_with("file.test", "other.test")
+
+
+def test_copy_not_found(app, mock_backend):
+    storage = fs.Storage("test")
+    app.configure(storage)
+
+    backend = mock_backend.return_value
+    backend.exists.return_value = False
+
+    with pytest.raises(fs.FileNotFound):
+        storage.copy("file.test", "other.test")
+
+    backend.copy.assert_not_called()

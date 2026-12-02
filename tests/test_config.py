@@ -1,5 +1,6 @@
 from os.path import join
 
+import pytest
 from flask import url_for
 
 from flask_fs import DEFAULTS, IMAGES, NONE, Storage
@@ -139,3 +140,9 @@ def test_denied_extensions(app):
     app.configure(files, FILES_FS_DENY=["png"])
     assert files.extension_allowed("txt")
     assert not files.extension_allowed("png")
+
+
+def test_unknown_backend(app):
+    files = Storage("files")
+    with pytest.raises(ValueError):
+        app.configure(files, FS_BACKEND="unknown")
