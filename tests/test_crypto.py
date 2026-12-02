@@ -1,7 +1,11 @@
 import pytest
 import tempfile
 import os
+import time
+from cryptography.fernet import InvalidToken
 from flask_fs.crypto import AES256FileEncryptor
+
+NOW = 1_800_000_000
 
 
 @pytest.fixture
@@ -90,3 +94,33 @@ def test_already_encrypted_file():
     assert b"It's an encrypted file." == encryptor.decrypt_entire_file(
         encrypted_content
     )
+
+
+@pytest.mark.parametrize(
+    "content", ["Hello, World!", bytearray(b"Hello, World!")]
+)
+def test_encrypt_content_refuses_anything_but_bytes(encryptor, content):
+    with pytest.raises(TypeError, match="^data must be bytes$"):
+        encryptor.encrypt_content(content)
+
+
+def encrypt_at(encryptor, monkeypatch, timestamp):
+    monkeypatch.setattr(time, "time", lambda: timestamp)
+    return encryptor.encrypt_content(b"Hello, World!")
+
+
+def decrypt_at(encryptor, monkeypatch, timestamp, content):
+    monkeypatch.setattr(time, "time", lambda: timestamp)
+    return encryptor.decrypt_entire_file(content, ttl=3600)
+
+
+def test_decrypt_accepts_a_clock_skew_up_to_60_seconds(encryptor, monkeypatch):
+    content = encrypt_at(encryptor, monkeypatch, NOW + 60)
+    decrypted = decrypt_at(encryptor, monkeypatch, NOW, content)
+    assert decrypted == b"Hello, World!"
+
+
+def test_decrypt_refuses_a_clock_skew_over_60_seconds(encryptor, monkeypatch):
+    content = encrypt_at(encryptor, monkeypatch, NOW + 61)
+    with pytest.raises(InvalidToken):
+        decrypt_at(encryptor, monkeypatch, NOW, content)
