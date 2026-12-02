@@ -1,12 +1,10 @@
 Quick Start
 ===========
 
-.. currentmodule:: flask_fs
-
 Initialization
 --------------
 
-Flask-FS need to be initialized with an application:
+Flask-FS2 needs to be initialized with an application:
 
 .. code-block:: python
 
@@ -50,7 +48,7 @@ You can also specify allowed extensions by exclusion:
 
 
 By default files in storage are not overwritables.
-You can allow overwriting with the `overwrite` parameter in  :class:`Storage` class.
+You can allow overwriting with the `overwrite` parameter of the ``Storage`` class.
 
 
 .. code-block:: python
@@ -91,4 +89,4 @@ All filenames are root relative to the storage.
     store.delete('my.file')
 
 
-See :class:`Storage` class definition.
+See the ``Storage`` class definition in `flask_fs/storage.py <../flask_fs/storage.py>`__.

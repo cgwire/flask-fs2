@@ -10,28 +10,28 @@ Simple and easy file storages for Flask.
 Compatibility
 =============
 
-Flask-FS requires Python >= 3.10 and Flask/Werkzeug >= 2.0.0.
+Flask-FS2 requires Python >= 3.10 and Flask/Werkzeug >= 2.0.0.
 
 Amazon S3 support requires Boto3.
 
-GridFS support requires PyMongo 3+.
+GridFS support requires PyMongo 4.5+.
 
-OpenStack Swift support requires python-swift-client.
+OpenStack Swift support requires python-swiftclient and python-keystoneclient.
 
 
 Installation
 ============
 
-You can install Flask-FS with pip:
+You can install Flask-FS2 with pip:
 
 .. code-block:: console
 
     $ pip install flask-fs2
     # or
-    $ pip install flask-fs2[s3]  # For Amazon S3 backend support
-    $ pip install flask-fs2[swift]  # For OpenStack swift backend support
-    $ pip install flask-fs2[gridfs]  # For GridFS backend support
-    $ pip install flask-fs2[all]  # To include all dependencies for all backends
+    $ pip install 'flask-fs2[s3]'  # For Amazon S3 backend support
+    $ pip install 'flask-fs2[swift]'  # For OpenStack swift backend support
+    $ pip install 'flask-fs2[gridfs]'  # For GridFS backend support
+    $ pip install 'flask-fs2[all]'  # To include all dependencies for all backends
 
 
 Quick start
@@ -50,6 +50,14 @@ Quick start
 
     if __name__ == '__main__':
         app.run(debug=True)
+
+
+Documentation
+=============
+
+The full documentation lives in the `docs <https://github.com/cgwire/flask-fs2/blob/main/docs/README.rst>`__ folder:
+`configuration <https://github.com/cgwire/flask-fs2/blob/main/docs/config.rst>`__, `backends <https://github.com/cgwire/flask-fs2/blob/main/docs/backends.rst>`__, and
+`Mongoengine support <https://github.com/cgwire/flask-fs2/blob/main/docs/mongoengine.rst>`__.
 
 
 Contributions

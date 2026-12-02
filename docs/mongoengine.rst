@@ -1,9 +1,9 @@
 Mongoengine support
 ===================
 
-Flask-FS provides a thin mongoengine integration as :class:`field classes <mongoengine.base.fields.BaseField>`.
+Flask-FS2 provides a thin mongoengine integration as field classes.
 
-Both :class:`~flask_fs.mongo.FileField` and :class:`~flask_fs.mongo.ImageField`
+Both ``flask_fs.mongo.FileField`` and ``flask_fs.mongo.ImageField``
 provides a common interface:
 
 .. code-block:: python
@@ -40,7 +40,7 @@ provides a common interface:
     print(doc.file.filename)  # 'basename.file'
 
 
-The :class:`~flask_fs.mongo.ImageField` provides some extra features.
+The ``ImageField`` provides some extra features.
 
 On declaration:
 

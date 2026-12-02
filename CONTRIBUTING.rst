@@ -1,7 +1,7 @@
 Contributing
 ============
 
-Flask-FS is open-source and very open to contributions.
+Flask-FS2 is open-source and very open to contributions.
 
 Submitting issues
 -----------------
@@ -11,7 +11,7 @@ to submit reports on the `official bugtracker`_.
 
 Provide as much informations as possible to specify the issues:
 
-- the flask-fs version used
+- the flask-fs2 version used
 - a stacktrace
 - installed applications list
 - a code sample to reproduce the issue
@@ -23,7 +23,7 @@ Submitting patches (bugfix, features, ...)
 
 If you want to contribute some code:
 
-1. fork the `official Flask-FS repository`_
+1. fork the `official Flask-FS2 repository`_
 2. create a branch with an explicit name (like ``my-new-feature`` or ``issue-XX``)
 3. do your work in it
 4. rebase it on the main branch from the official repository (cleanup your history by performing an interactive rebase)
@@ -34,9 +34,9 @@ There are some rules to follow:
 - your contribution should be documented (if needed)
 - your contribution should be tested and the test suite should pass successfully
 - your code should be mostly PEP8 compatible with a 120 characters line length
-- your contribution should support both Python 2 and 3 (use ``tox`` to test)
+- your contribution should support every Python version from 3.10 (use ``tox`` to test)
 
-You need to install some dependencies to develop on Flask-FS:
+You need to install some dependencies to develop on Flask-FS2:
 
 .. code-block:: console
 
@@ -53,7 +53,6 @@ An Invoke ``tasks.py`` is provided to simplify the common tasks:
       clean    Cleanup all build artifacts
       cover    Run tests suite with coverage
       dist     Package for distribution
-      doc      Build the documentation
       qa       Run a quality report
       start    Start the middlewares (docker)
       stop     Stop the middlewares (docker)
@@ -64,7 +63,6 @@ You can launch invoke without any parameters, it will:
 
 - start ``docker`` middlewares containers (ensure docker and docker compose are installed)
 - execute tox to run tests on all supported Python version
-- build the documentation
 - execute flake8 quality report
 - build a distributable wheel
 
@@ -76,5 +74,5 @@ By exemple, to only run tests in the current Python environment and a quality re
     $ inv test qa
 
 
-.. _official Flask-FS repository: https://github.com/noirbizarre/flask-fs
-.. _official bugtracker: https://github.com/noirbizarre/flask-fs/issues
+.. _official Flask-FS2 repository: https://github.com/cgwire/flask-fs2
+.. _official bugtracker: https://github.com/cgwire/flask-fs2/issues
