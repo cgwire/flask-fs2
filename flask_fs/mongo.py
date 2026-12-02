@@ -42,7 +42,7 @@ class FileReference(object):
         Save a file in the storage and return its filename.
         """
         if self.basename and not filename:
-            ext = extension(filename or wfs.filename)
+            ext = extension(wfs.filename)
             filename = ".".join([self.basename(self._instance), ext])
         prefix = (
             self.upload_to(self._instance)
@@ -160,13 +160,10 @@ class ImageReference(FileReference):
         if self.max_size:
             resized = resize(file_or_wfs, self.max_size)
             file_or_wfs.seek(0)
-            if resized:
-                self.original = self.fs.save(
-                    file_or_wfs, name("original"), **kwargs
-                )
-                self.filename = self.fs.save(resized, name(), **kwargs)
-            else:
-                self.filename = self.fs.save(file_or_wfs, name(), **kwargs)
+            self.original = self.fs.save(
+                file_or_wfs, name("original"), **kwargs
+            )
+            self.filename = self.fs.save(resized, name(), **kwargs)
         elif should_optimize:
             optimized = optimize(file_or_wfs)
             file_or_wfs.seek(0)

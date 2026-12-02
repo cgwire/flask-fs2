@@ -89,7 +89,7 @@ class BaseBackend(object):
         """
         Backend specific method to retrieve metadata for a given file
         """
-        raise NotImplementedError("Copy operation is not implemented")
+        raise NotImplementedError("Metadata operation is not implemented")
 
     def serve(self, filename):
         """Serve a file given its filename"""

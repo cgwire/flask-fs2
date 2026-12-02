@@ -182,7 +182,7 @@ class AES256FileEncryptor:
         self,
         file_generator: typing.Generator,
         ttl: typing.Optional[int] = None,
-    ) -> Path:
+    ) -> typing.Generator[bytes, None, None]:
         """
         Decrypt a token that comes in chunks and yield the plain chunks.
 

@@ -1,4 +1,3 @@
-import errno
 import hashlib
 import logging
 import os
@@ -54,15 +53,7 @@ class LocalBackend(BaseBackend):
         return os.path.exists(dest)
 
     def ensure_path(self, filename):
-        dirname = os.path.dirname(self.path(filename))
-        if not os.path.exists(dirname):
-            try:
-                os.makedirs(dirname)
-            except OSError as e:
-                # Don't raise on race condition,
-                # directory has been created elsewhere
-                if e.errno != errno.EEXIST:
-                    raise
+        os.makedirs(os.path.dirname(self.path(filename)), exist_ok=True)
 
     def open(self, filename, mode="r", encoding="utf8"):
         dest = self.path(filename)

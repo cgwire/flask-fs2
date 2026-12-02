@@ -230,16 +230,6 @@ class SwiftBackend(BaseBackend):
             raise
         return _PoolReleasingStream(data, self._pool, conn)
 
-    def _release(self, conn, healthy):
-        if not healthy:
-            try:
-                conn.close()
-            except Exception:
-                pass
-            self._pool.put(None)
-        else:
-            self._pool.put(conn)
-
     def write(self, filename, content):
         binary = self.as_binary(content)
         content_length, etag = self._precompute(binary)
