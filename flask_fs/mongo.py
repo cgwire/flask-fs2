@@ -1,7 +1,6 @@
 import bisect
 import io
 import logging
-
 from os.path import splitext
 
 from flask import current_app
@@ -9,7 +8,7 @@ from mongoengine.fields import BaseField
 from werkzeug.datastructures import FileStorage
 
 from .files import extension
-from .images import make_thumbnail, resize, optimize
+from .images import make_thumbnail, optimize, resize
 
 log = logging.getLogger(__name__)
 

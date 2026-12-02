@@ -1,12 +1,11 @@
 import io
 import os
 
+import pytest
 from flask import Flask
 from werkzeug.datastructures import FileStorage
+
 from flask_fs.crypto import AES256FileEncryptor
-
-
-import pytest
 
 PNG_FILE = os.path.join(os.path.dirname(__file__), "flask.png")
 JPG_FILE = os.path.join(os.path.dirname(__file__), "flask.jpg")

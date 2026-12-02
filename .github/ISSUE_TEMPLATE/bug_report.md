@@ -9,7 +9,7 @@ assignees: EvanBldy
 
 **Context**
 
-Flask-FS2 version: 
+Flask-FS2 version:
 
 **Describe the bug**
 A clear and concise description of what the bug is.

@@ -6,7 +6,7 @@ from .__version__ import __version__  # noqa: Facade pattern
 try:
     from flask import current_app
 
-    from .backends import BaseBackend, DEFAULT_BACKEND  # noqa: Facade pattern
+    from .backends import DEFAULT_BACKEND, BaseBackend  # noqa: Facade pattern
     from .errors import *  # noqa: Facade pattern
     from .files import *  # noqa: Facade pattern
     from .storage import Storage  # noqa: Facade pattern

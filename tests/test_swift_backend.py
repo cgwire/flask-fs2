@@ -1,11 +1,10 @@
+import pytest
 import swiftclient
-
-from .test_backend_mixin import BackendTestCase
 
 from flask_fs.backends.swift import SwiftBackend
 from flask_fs.storage import Config
 
-import pytest
+from .test_backend_mixin import BackendTestCase
 
 USER = "test:tester"
 KEY = "testing"

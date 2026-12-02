@@ -2,7 +2,6 @@ import codecs
 import io
 import logging
 import re
-
 from contextlib import contextmanager
 
 from flask import send_file

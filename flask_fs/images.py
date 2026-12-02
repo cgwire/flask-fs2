@@ -3,10 +3,9 @@ This module handle image operations (thumbnailing, resizing...)
 """
 
 import logging
-
-from PIL import Image
 from io import BytesIO
 
+from PIL import Image
 
 log = logging.getLogger(__name__)
 

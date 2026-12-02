@@ -2,15 +2,13 @@ import hashlib
 import io
 import logging
 import weakref
-
 from contextlib import contextmanager
-from dateutil import parser
 
 import swiftclient
+from dateutil import parser
 
 try:
-    from gevent.queue import Queue as _Queue
-    from gevent.queue import Empty as _QueueEmpty
+    from gevent.queue import Empty as _QueueEmpty, Queue as _Queue
 except ImportError:
     from queue import Queue as _Queue
     from queue import Empty as _QueueEmpty

@@ -1,20 +1,19 @@
 import os
 import sys
-
-from flask import current_app, url_for, request, abort
-from urllib.parse import urljoin
-from werkzeug.utils import secure_filename, cached_property
-from werkzeug.datastructures import FileStorage
 from importlib.metadata import entry_points
+from urllib.parse import urljoin
+
+from flask import abort, current_app, request, url_for
+from werkzeug.datastructures import FileStorage
+from werkzeug.utils import cached_property, secure_filename
 
 from .errors import (
-    UnauthorizedFileType,
     FileExists,
-    OperationNotSupported,
     FileNotFound,
+    OperationNotSupported,
+    UnauthorizedFileType,
 )
 from .files import DEFAULTS, extension, lower_extension
-
 
 DEFAULT_CONFIG = {
     "allow": DEFAULTS,

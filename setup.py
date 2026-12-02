@@ -1,8 +1,7 @@
 import re
+from os.path import dirname, join
 
-from os.path import join, dirname
-
-from setuptools import setup, find_packages
+from setuptools import find_packages, setup
 
 ROOT = dirname(__file__)
 

@@ -1,4 +1,4 @@
-from flask import abort, Blueprint
+from flask import Blueprint, abort
 
 from . import by_name
 
