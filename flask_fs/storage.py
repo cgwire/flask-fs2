@@ -1,7 +1,6 @@
 import os
 import sys
 from importlib.metadata import entry_points
-from urllib.parse import urljoin
 
 from flask import abort, current_app, request, url_for
 from werkzeug.datastructures import FileStorage
@@ -173,7 +172,7 @@ class Storage(object):
                 "{0}URL".format(self.backend_prefix), default_url
             )
         if default_url:
-            url = urljoin(default_url, self.name)
+            url = "/".join((default_url.rstrip("/"), self.name))
             return self._clean_url(url)
         return url_for(
             "fs.get_file", fs=self.name, filename="", _external=True

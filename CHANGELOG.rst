@@ -4,6 +4,9 @@ Changelog
 Current
 -------
 
+- Storage: ``FS_URL`` and ``FS_{BACKEND}_URL`` without a trailing slash keep
+  their last path segment. Before, ``http://cdn/static`` gave
+  ``http://cdn/{storage}/`` and not ``http://cdn/static/{storage}/``.
 - Storage: the ``extensions`` argument and ``{NAME}_FS_DENY`` now restrict
   the allowed extensions. Before, the default extensions (``txt``, ``png``,
   ...) were always allowed: ``Storage("img", IMAGES)`` accepted ``.txt``

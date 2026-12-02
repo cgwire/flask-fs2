@@ -64,6 +64,12 @@ def test_custom_url(app):
     assert files.base_url == "http://somewhere.net/test/files/"
 
 
+def test_custom_url_without_trailing_slash(app):
+    files = Storage("files")
+    app.configure(files, FS_URL="http://somewhere.net/test")
+    assert files.base_url == "http://somewhere.net/test/files/"
+
+
 def test_custom_f_url(app):
     files = Storage("files")
     app.configure(
