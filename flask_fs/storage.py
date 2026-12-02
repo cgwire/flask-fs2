@@ -23,10 +23,11 @@ CONF_PREFIX = "FS_"
 PREFIX = "{0}_FS_"
 BACKEND_PREFIX = "FS_{0}_"
 
-# Backend level keys that configure() does not copy into the storage config
+# configure() does not copy these backend level keys into the
+# configuration of the storage.
 BACKEND_EXCLUDED_CONFIG = ("BACKEND", "URL", "ROOT")
 
-# Load registered backends
+# The backends are the entry points of the fs.backend group.
 if sys.version_info >= (3, 10):
     backends_eps = entry_points().select(group="fs.backend")
 else:
@@ -36,9 +37,8 @@ BACKENDS = {ep.name: ep for ep in backends_eps}
 
 class Config(dict):
     """
-    Wrap the configuration for a single :class:`Storage`.
-
-    Basically, it's an ObjectDict
+    The configuration of one :class:`Storage`: a dict that also gives its
+    keys as attributes.
     """
 
     def __getattr__(self, name):
@@ -59,30 +59,28 @@ class Config(dict):
 
 class Storage(object):
     """
-    This represents a single set of files.
-    Each Storage is independent of the others.
-    `configure()` stores the configuration and the backend on the Storage
-    itself: if several applications configure the same Storage, the last
-    one wins. Only `FS_URL`, `FS_{BACKEND_NAME}_URL` and the local roots
-    are read from `flask.current_app`.
+    A set of files in one backend. Each storage is independent of the others.
+
+    `configure()` keeps the configuration and the backend on the storage. If
+    two applications configure the same storage, the last configuration
+    replaces the first one. Only the `FS_URL`, `FS_{BACKEND_NAME}_URL` and
+    local root settings come from `flask.current_app`.
 
     :param str name:
-        The name of this storage. It defaults to ``files``,
-        but you can pick any alphanumeric name you want.
+        The name of the storage. The default name is ``files``. You can use
+        any alphanumeric name.
     :param tuple extensions:
-        The extensions to allow uploading in this storage.
-        The easiest way to do this is to add together the extension presets
+        The file extensions that the storage accepts, without the dot. The
+        default value is `DEFAULTS`. You can add extension presets together
         (for example, ``TEXT + DOCUMENTS + IMAGES``).
-        The `{NAME}_FS_DENY` configuration refuses some of these extensions.
-        The `{NAME}_FS_ALLOW` configuration allows more extensions, also
-        the ones that `{NAME}_FS_DENY` refuses.
-        The default is `DEFAULTS`.
+        The `{NAME}_FS_DENY` setting refuses some of these extensions.
+        The `{NAME}_FS_ALLOW` setting accepts more extensions. It also
+        accepts the extensions that `{NAME}_FS_DENY` refuses.
     :param str|callable upload_to:
         A path, or a callable without arguments that returns a path.
-        `save()` prepends it to the filename.
+        `save()` puts this path before the filename.
     :param bool overwrite:
-        Whether or not to allow overwriting by default in `save()` and
-        `write()`
+        If True, `save()` and `write()` replace an existing file by default.
     """
 
     def __init__(
@@ -102,18 +100,19 @@ class Storage(object):
 
     def configure(self, app):
         """
-        Load configuration from application configuration.
+        Read the configuration of the storage from the application and create
+        the backend.
 
-        The backend is `{STORAGE_NAME}_FS_BACKEND`, else `FS_BACKEND`.
-        Each key gets its value from, last one wins::
+        The backend name is `{STORAGE_NAME}_FS_BACKEND`. If this setting is
+        absent, it is `FS_BACKEND`. Each configuration key gets its value from
+        these sources. The last source that has the key wins::
 
             DEFAULT_CONFIG
-            FS_{BACKEND_NAME}_{KEY} (except BACKEND, URL and ROOT)
+            FS_{BACKEND_NAME}_{KEY} (but not BACKEND, URL and ROOT)
             {STORAGE_NAME}_FS_{KEY}
 
-        Then it creates the backend instance.
-
-        :raises ValueError: If no entry point registers the backend
+        :param app: The `flask.Flask` instance that holds the configuration.
+        :raises ValueError: If no entry point registers the backend name.
         """
         config = Config()
 
@@ -153,16 +152,23 @@ class Storage(object):
 
     @cached_property
     def root(self):
+        """
+        The root of the backend, or None if the backend has no root.
+        """
         return self.backend.root
 
     @property
     def base_url(self):
         """
-        The public URL for this storage, with a trailing slash.
+        The public URL of the storage. It always ends with a slash.
 
-        It is the storage `url` setting, else `FS_{BACKEND_NAME}_URL` or
-        `FS_URL` joined with the storage name, else the URL of the
-        `fs.get_file` view.
+        It comes from the first of these settings that has a value:
+
+        - the `url` setting of the storage, as it is
+        - `FS_{BACKEND_NAME}_URL`, followed by the name of the storage
+        - `FS_URL`, followed by the name of the storage
+
+        If no setting has a value, it is the URL of the `fs.get_file` view.
         """
         config_value = self.config.get("url")
         if config_value:
@@ -189,8 +195,8 @@ class Storage(object):
     @property
     def has_url(self):
         """
-        Whether this storage has a public URL or not: the storage `url`
-        setting, `FS_{BACKEND_NAME}_URL` or `FS_URL`.
+        True if the storage has a public URL: the `url` setting of the storage,
+        `FS_{BACKEND_NAME}_URL` or `FS_URL`.
         """
         with current_app.app_context():
             return bool(
@@ -204,11 +210,15 @@ class Storage(object):
 
     def url(self, filename, external=False):
         """
-        This function gets the URL a file uploaded to this set would be
-        accessed at. It doesn't check whether said file exists.
+        Return the URL of the given file. This method does not make sure that
+        the file exists.
 
-        :param string filename: The filename to return the URL for.
-        :param bool external: If True, returns an absolute URL
+        If the storage has a public URL, the result is this URL followed by the
+        filename. If not, the result is the URL of the `fs.get_file` view.
+
+        :param string filename: The filename in the storage.
+        :param bool external: If True, the URL of the view is absolute. A
+            public URL is always absolute.
         """
         if filename.startswith("/"):
             filename = filename[1:]
@@ -224,13 +234,12 @@ class Storage(object):
 
     def path(self, filename):
         """
-        This returns the absolute path of a file uploaded to this set. It
-        doesn't actually check whether said file exists.
+        Return the path of the given file: the root of the backend followed by
+        the filename. This method does not make sure that the file exists.
 
-        :param filename: The filename to return the path for.
-
-        :raises OperationNotSupported: when the backend has no root
-            (no direct file access)
+        :param filename: The filename in the storage.
+        :raises OperationNotSupported: If the backend has no root, thus no
+            direct access to the files.
         """
         if not self.backend.root:
             raise OperationNotSupported(
@@ -241,31 +250,33 @@ class Storage(object):
 
     def exists(self, filename):
         """
-        Verify whether a file exists or not.
+        Return True if the given file exists in the storage.
         """
         return self.backend.exists(filename)
 
     def file_allowed(self, storage, basename):
         """
-        This tells whether a file is allowed.
+        Return True if the storage accepts the given file with the given
+        basename.
 
-        It should return `True` if the given :class:`~werkzeug.datastructures.FileStorage` object
-        can be saved with the given basename, and `False` if it can't.
-        The default implementation just checks the extension,
-        so you can override this if you want.
+        The default implementation examines only the extension. Override this
+        method to add other checks.
 
-        :param storage: The `werkzeug.datastructures.FileStorage` to check.
-        :param basename: The basename it will be saved under.
+        :param storage: The file or the `werkzeug.datastructures.FileStorage`
+            to examine. The default implementation does not use it.
+        :param basename: The basename that the file gets in the storage.
         """
         return self.extension_allowed(extension(basename))
 
     def extension_allowed(self, ext):
         """
-        This determines whether a specific extension is allowed.
-        It is called by `file_allowed`, so if you override that but still want to check
-        extensions, call back into this.
+        Return True if the storage accepts the given extension.
 
-        :param str ext: The extension to check, without the dot.
+        The storage accepts an extension that is in its `allow` setting. It
+        also accepts an extension of its `extensions` that is not in its `deny`
+        setting. `file_allowed()` calls this method.
+
+        :param str ext: The extension to examine, without the dot.
         """
         return (ext in self.config.allow) or (
             ext in self.extensions and ext not in self.config.deny
@@ -273,10 +284,12 @@ class Storage(object):
 
     def read(self, filename):
         """
-        Read a file content. If the storage is encrypted, decrypt it.
+        Return the content of the given file. If the storage is encrypted,
+        decrypt the content first.
 
-        :param string filename: The storage root-relative filename
-        :raises FileNotFound: If the file does not exists
+        :param string filename: The filename, relative to the root of the
+            storage.
+        :raises FileNotFound: If the file does not exist.
         """
         if not self.backend.exists(filename):
             raise FileNotFound(filename)
@@ -290,12 +303,13 @@ class Storage(object):
 
     def read_chunks(self, filename, chunk_size=1024 * 1024):
         """
-        Read a file content by chunks. If the storage is encrypted, decrypt
-        the chunks.
+        Return an iterator on the content of the given file, chunk by chunk.
+        If the storage is encrypted, the iterator decrypts the chunks.
 
-        :param string filename: The storage root-relative filename
-        :param int chunk_size: The size of the chunks the backend reads
-        :raises FileNotFound: If the file does not exists
+        :param string filename: The filename, relative to the root of the
+            storage.
+        :param int chunk_size: The size of the chunks that the backend reads.
+        :raises FileNotFound: If the file does not exist.
         """
         if not self.backend.exists(filename):
             raise FileNotFound(filename)
@@ -310,13 +324,16 @@ class Storage(object):
 
     def open(self, filename, mode="r", **kwargs):
         """
-        Open the file and return a file-like object. It does not encrypt or
-        decrypt the content.
+        Open the given file and return a file-like object. This method does not
+        encrypt and does not decrypt the content.
 
-        :param str filename: The storage root-relative filename
-        :param str mode: The open mode (``(r|w)b?``)
-        :param kwargs: Passed to the backend `open()`
-        :raises FileNotFound: If trying to read a file that does not exists
+        :param str filename: The filename, relative to the root of the
+            storage.
+        :param str mode: The open mode (``(r|w)b?``).
+        :param kwargs: The other arguments of the `open()` method of the
+            backend.
+        :raises FileNotFound: If the mode is a read mode and the file does not
+            exist.
         """
         if "r" in mode and not self.backend.exists(filename):
             raise FileNotFound(filename)
@@ -324,16 +341,18 @@ class Storage(object):
 
     def write(self, filename, content, overwrite=False):
         """
-        Write content to a file. If the storage is encrypted, encrypt the
-        content first.
+        Write the given content to a file. If the storage is encrypted, encrypt
+        the content first.
 
-        :param str filename: The storage root-relative filename
-        :param content: The content to write in the file: bytes, str, a
-            file-like object or, on an encrypted storage, a str or
-            `os.PathLike` path of an existing file
-        :param bool overwrite: Whether to allow overwrite or not
-        :raises FileExists: If the file exists and both `overwrite` and the
-            storage `overwrite` are `False`
+        :param str filename: The filename, relative to the root of the
+            storage.
+        :param content: The content to write: bytes, str or a file-like object.
+            On an encrypted storage, the content can also be the str or
+            `os.PathLike` path of an existing file. Then the method writes the
+            content of this file.
+        :param bool overwrite: If True, replace an existing file.
+        :raises FileExists: If the file exists, and `overwrite` and the
+            `overwrite` of the storage are False.
         """
         if (
             not self.overwrite
@@ -369,31 +388,37 @@ class Storage(object):
 
     def delete(self, filename):
         """
-        Delete a file.
+        Delete the given file. If the filename is a directory, delete all the
+        files in it.
 
-        :param str filename: The storage root-relative filename
+        :param str filename: The filename, relative to the root of the
+            storage.
         """
         return self.backend.delete(filename)
 
     def save(self, file_or_wfs, filename=None, prefix=None, overwrite=None):
         """
-        Saves a `file` or a :class:`~werkzeug.datastructures.FileStorage` into this storage.
+        Save a file or a :class:`~werkzeug.datastructures.FileStorage` in the
+        storage and return its filename.
 
-        If the file type is not allowed, an :exc:`UnauthorizedFileType` error
-        will be raised. Otherwise, the file will be saved and its name
-        (including the prefix and `upload_to`) will be returned.
-        If the storage is encrypted, encrypt the content first.
+        The filename that the method returns includes the prefix and the
+        `upload_to` path. If the storage is encrypted, the method encrypts the
+        content first.
 
-        :param file_or_wfs: a file or :class:`werkzeug.datastructures.FileStorage` file to save.
-        :param string filename: The expected filename in the storage.
-            Optionnal with a :class:`~werkzeug.datastructures.FileStorage` but allow
-            to override client value
-        :param string prefix: a path or a callable returning a path to be prepended to the filename.
-        :param bool overwrite: if specified, override the storage default value.
-
-        :raises ValueError: If there is no filename
-        :raises UnauthorizedFileType: If the file type is not allowed
-        :raises FileExists: If the file exists and overwrite is not allowed
+        :param file_or_wfs: The file or the
+            :class:`~werkzeug.datastructures.FileStorage` to save.
+        :param string filename: The filename in the storage. It is optional
+            with a :class:`~werkzeug.datastructures.FileStorage`. The default
+            value is the filename from the client, made safe, with a lowercase
+            extension.
+        :param string prefix: A path, or a callable that returns a path. The
+            method puts it before the filename.
+        :param bool overwrite: If it is not None, it replaces the `overwrite`
+            value of the storage.
+        :raises ValueError: If there is no filename.
+        :raises UnauthorizedFileType: If the storage does not accept the type
+            of the file.
+        :raises FileExists: If the file exists and the overwrite is off.
         """
         if not filename and isinstance(file_or_wfs, FileStorage):
             filename = lower_extension(secure_filename(file_or_wfs.filename))
@@ -430,21 +455,22 @@ class Storage(object):
 
     def list_files(self):
         """
-        Returns a filename generator to iterate through all the file in the storage bucket
+        Return an iterator on the filenames of all the files in the storage.
         """
         return self.backend.list_files()
 
     def metadata(self, filename):
         """
-        Get some metadata for a given file.
+        Return the metadata of the given file.
 
-        Can vary from a backend to another but some are always present:
-        - `filename`: the base filename (without the path/prefix)
-        - `url`: the file public URL
-        - `checksum`: a checksum expressed in the form `algo:hash`
+        The backends can add other keys, but these keys are always present:
+
+        - `filename`: the basename of the file, without the path
+        - `url`: the public URL of the file
+        - `checksum`: a checksum in the form `algo:hash`
         - `size`: the size in bytes
-        - `mime`: the mime type
-        - `modified`: the last modification date
+        - `mime`: the MIME type
+        - `modified`: the date of the last modification
         """
         metadata = self.backend.metadata(filename)
         metadata["filename"] = os.path.basename(filename)
@@ -456,18 +482,15 @@ class Storage(object):
 
     def resolve_conflict(self, target_folder, basename):
         """
-        If a file with the selected name already exists in the target folder,
-        this method is called to resolve the conflict. It should return a new
-        basename for the file.
+        Return a new basename for a file whose name exists in the target
+        folder.
 
-        The default implementation splits the name and extension and adds a
-        suffix to the name consisting of an underscore and a number, and tries
-        that until it finds one that doesn't exist.
+        The default implementation adds an underscore and a number to the name,
+        before the extension. It increases the number until no file has the
+        new name. It examines the local file system only, for all backends.
 
-        It checks the local file system only, whatever the backend.
-
-        :param str target_folder: The absolute path to the target.
-        :param str basename: The file's original basename.
+        :param str target_folder: The absolute path of the target folder.
+        :param str basename: The initial basename of the file.
         """
         name, ext = os.path.splitext(basename)
         count = 0
@@ -478,18 +501,21 @@ class Storage(object):
                 return newname
 
     def serve(self, filename):
-        """Serve a file given its filename. Abort with 404 if it does not exist."""
+        """
+        Return the response that serves the given file. If the file does not
+        exist, abort with a 404 error.
+        """
         if not self.exists(filename):
             abort(404)
         return self.backend.serve(filename)
 
     def copy(self, src, dst):
         """
-        Copy a file to another filename in the same storage.
+        Copy a file to a different filename in the same storage.
 
-        :param str src: The source filename
-        :param str dst: The destination filename
-        :raises FileNotFound: If the source file does not exist
+        :param str src: The filename of the source.
+        :param str dst: The filename of the destination.
+        :raises FileNotFound: If the source file does not exist.
         """
         if not self.exists(src):
             raise FileNotFound(src)

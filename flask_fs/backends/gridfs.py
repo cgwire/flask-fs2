@@ -15,12 +15,12 @@ log = logging.getLogger(__name__)
 
 class GridFsBackend(BaseBackend):
     """
-    A Mongo GridFS backend
+    A backend that stores the files in MongoDB GridFS.
 
-    Expect the following settings:
+    It uses these settings:
 
-    - `mongo_url`: The Mongo access URL.
-    - `mongo_db`: The database to store the file in.
+    - `mongo_url`: The URL of the MongoDB server.
+    - `mongo_db`: The name of the database that stores the files.
     """
 
     def __init__(self, name, config):
@@ -68,8 +68,8 @@ class GridFsBackend(BaseBackend):
 
     def delete(self, filename):
         """
-        Delete all the versions of the file, or all the files in the
-        directory of this name.
+        Delete all the versions of the given file. If the filename is a
+        directory, delete all the files in it.
         """
         regex = f"^{re.escape(filename.rstrip('/'))}(/|$)"
         for version in self.fs.find({"filename": {"$regex": regex}}):

@@ -3,7 +3,8 @@ from os.path import join
 from .__about__ import __description__  # noqa: Facade pattern
 from .__version__ import __version__  # noqa: Facade pattern
 
-# setup.py imports this package for its version, before Flask is installed.
+# setup.py imports this package to get its version, before the
+# installation of Flask.
 try:
     from flask import current_app
 
@@ -17,21 +18,26 @@ except ImportError as e:
 
 
 def by_name(name):
-    """Get a storage by its name, or None if it is not registered"""
+    """
+    Return the storage that has the given name. If no storage has this name,
+    return None.
+    """
     with current_app.app_context():
         return current_app.extensions["fs"].get(name)
 
 
 def init_app(app, *storages):
     """
-    Initialize Storages configuration.
-    Register the blueprint that serves files if `FS_SERVE` is on.
+    Configure the given storages for the application.
 
-    :param app: The `~flask.Flask` instance to get the configuration from.
-    :param storages: A  `Storage` instance list to register and configure.
+    Set the default values of the global `FS_*` settings and register each
+    storage in `app.extensions["fs"]`. If `FS_SERVE` is on, register the
+    blueprint that serves the files.
+
+    :param app: The `flask.Flask` instance that holds the configuration.
+    :param storages: The `Storage` instances to configure and register.
     """
 
-    # Set default configuration
     app.config.setdefault("FS_SERVE", app.config.get("DEBUG", False))
     app.config.setdefault("FS_ROOT", join(app.instance_path, "fs"))
     app.config.setdefault("FS_PREFIX", None)

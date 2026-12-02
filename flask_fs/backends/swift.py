@@ -42,52 +42,61 @@ def _md5(data):
 
 
 class PoolExhaustedError(Exception):
-    """Raised when no Connection becomes available within pool_timeout."""
+    """
+    No Connection became available in the pool before the end of
+    `pool_timeout`.
+    """
 
 
 class ETagMismatchError(swiftclient.ClientException):
-    """Raised when the ETag returned by Swift differs from the locally
-    computed MD5. Subclass of ``swiftclient.ClientException`` so existing
-    callers catching the latter keep working."""
+    """
+    The ETag that Swift returned is different from the MD5 that the backend
+    calculated. It is a subclass of ``swiftclient.ClientException``, thus
+    the code that catches this exception also catches the mismatch.
+    """
 
 
 class SwiftBackend(BaseBackend):
     """
-    An OpenStack Swift backend with a per-process Connection pool.
+    A backend for OpenStack Swift, with one pool of Connections for each
+    process.
 
-    The pool makes the backend safe under concurrent gevent / threaded workers
-    where multiple greenlets or threads would otherwise share a single
-    ``swiftclient.Connection`` and corrupt the underlying HTTP socket and
-    auth-token state.
+    A ``swiftclient.Connection`` is not safe when several greenlets or
+    threads share it: they corrupt its HTTP socket and its auth token. The
+    pool gives each of them its own Connection.
 
-    Expect the following settings:
+    It uses these settings:
 
-    - `authurl`: The Swift Auth URL.
+    - `authurl`: The URL of the Swift authentication.
     - `user`: The Swift user.
-    - `key`: The user API Key.
-    - `auth_version`: The OpenStack auth version (optional, default: '3').
-    - `tenant_name`: OpenStack tenant/project (optional).
-    - `region_name`: OpenStack region (optional).
-    - `create_container`: Create the container if it does not exist
-        (optional, default: False).
-    - `pool_size`: Number of Connections kept in the pool per process
-        (optional, default: 20).
-    - `timeout`: Per-request socket timeout in seconds (optional, default: 60).
-    - `retries`: Number of swiftclient retries on transient errors
-        (optional, default: 5).
-    - `pool_timeout`: Seconds to wait for a free Connection from the pool
-        before raising ``PoolExhaustedError`` (optional, default: 30).
-    - `os_options`: Extra OpenStack options dict merged over ``tenant_name``
-        / ``region_name`` — needed for Keystone v3 (``user_domain_name``,
-        ``project_domain_name``, ...).
-    - `etag_mismatch_policy`: Behavior when the server-returned ETag differs
-        from the locally computed MD5 (optional, default: ``"log"``). One of:
+    - `key`: The API key of the user.
+    - `auth_version`: The version of the OpenStack authentication
+      (optional, default: '3').
+    - `tenant_name`: The OpenStack tenant or project (optional).
+    - `region_name`: The OpenStack region (optional).
+    - `create_container`: If True, create the container if it does not
+      exist (optional, default: False).
+    - `pool_size`: The number of Connections in the pool of each process
+      (optional, default: 20).
+    - `timeout`: The socket timeout of each request, in seconds (optional,
+      default: 60).
+    - `retries`: The number of times swiftclient tries again after a
+      temporary error (optional, default: 5).
+    - `pool_timeout`: The time to wait for a free Connection, in seconds
+      (optional, default: 30). After this time, the backend raises
+      ``PoolExhaustedError``.
+    - `os_options`: A dict of more OpenStack options. Its values replace
+      ``tenant_name`` and ``region_name``. Keystone v3 needs it
+      (``user_domain_name``, ``project_domain_name``, ...).
+    - `etag_mismatch_policy`: What the backend does when the ETag that
+      Swift returns is different from the MD5 that the backend calculated
+      (optional, default: ``"log"``). The backend always logs an error.
+      Then:
 
-        * ``"log"`` — log an error, keep the object (legacy behavior).
-        * ``"raise"`` — log + raise ``ETagMismatchError``, keep the object
-          in Swift.
-        * ``"raise_and_delete"`` — log + delete the object + raise
-          ``ETagMismatchError``.
+      * ``"log"``: it keeps the object.
+      * ``"raise"``: it keeps the object and raises ``ETagMismatchError``.
+      * ``"raise_and_delete"``: it deletes the object and raises
+        ``ETagMismatchError``.
     """
 
     def __init__(self, name, config):
@@ -174,10 +183,12 @@ class SwiftBackend(BaseBackend):
 
     def _release(self, conn, healthy):
         """
-        Give the slot of a Connection back to the pool. A Connection that is
-        not healthy is closed, and its slot gets a new one on the next use.
+        Give the slot of a Connection back to the pool. If the Connection is
+        not healthy, close it. Its slot then gets a new Connection at the next
+        use.
         """
-        # zou calls this method for its Range reads: keep the signature.
+        # Do not change the signature: zou calls this method for its
+        # Range reads.
         if not healthy:
             try:
                 conn.close()
@@ -188,6 +199,10 @@ class SwiftBackend(BaseBackend):
             self._pool.put(conn)
 
     def exists(self, filename):
+        """
+        Return True if the given file exists. If Swift returns an error that is
+        not a 404, log it and return False.
+        """
         with self._borrow() as conn:
             try:
                 conn.head_object(self.name, filename)
@@ -223,6 +238,14 @@ class SwiftBackend(BaseBackend):
             return data
 
     def read_chunks(self, filename, chunks_size=_READ_CHUNK):
+        """
+        Return a stream of the chunks of the given file. The stream keeps one
+        Connection of the pool until its end.
+
+        Read the stream to its end or call its `close()` method. If not, the
+        pool gets the slot back only when the garbage collector deletes the
+        stream.
+        """
         slot = self._acquire_slot()
         conn = slot if slot is not None else self._new_connection()
         try:
@@ -273,6 +296,10 @@ class SwiftBackend(BaseBackend):
         raise ETagMismatchError(message)
 
     def delete(self, filename):
+        """
+        Delete the given file. If no object has this name, delete the objects
+        in the directory of this name.
+        """
         with self._borrow() as conn:
             if self._head(conn, filename):
                 conn.delete_object(self.name, filename)
@@ -329,14 +356,17 @@ class SwiftBackend(BaseBackend):
         }
 
     def _precompute(self, binary):
-        """Return (content_length, etag) for upload.
+        """
+        Return (content_length, etag) for an upload.
 
-        bytes/bytearray are hashed in memory. Seekable file-likes are
-        hashed from their current position, which is then restored: the
-        extra local read is the price for a server-side integrity check
-        (Content-Length + ETag) instead of an unverifiable chunked upload.
-        Non-seekable streams are passed through unchanged (chunked
-        transfer-encoding, no client-side ETag).
+        The method hashes bytes and bytearray in memory. For a seekable
+        file-like object, it reads the content from the current position, then
+        restores the position. With this local read, Swift can make sure that
+        the content is complete (Content-Length and ETag).
+
+        For a stream that is not seekable, the method returns (None, None).
+        Then the upload uses the chunked transfer encoding, and Swift cannot
+        examine the content.
         """
         if isinstance(binary, (bytes, bytearray)):
             return len(binary), _md5(binary).hexdigest()
@@ -374,12 +404,16 @@ class SwiftBackend(BaseBackend):
 
 def _release_abandoned_slot(pool, conn):
     """
-    ``weakref.finalize`` callback for a ``_PoolReleasingStream`` dropped
-    without being fully consumed or closed: recycle its pool slot so the
-    pool does not shrink until ``PoolExhaustedError``. The Connection state
-    is unknown (mid-stream), so it is closed and the slot is put back empty
-    for a fresh Connection on next borrow. Runs from gc in an arbitrary
-    greenlet/thread context: only non-blocking calls here.
+    The ``weakref.finalize`` callback of a ``_PoolReleasingStream`` that
+    the caller dropped before its end and did not close.
+
+    It returns the slot to the pool. If not, the pool becomes smaller until
+    ``PoolExhaustedError``. The state of the Connection is unknown, thus the
+    callback closes it and returns an empty slot. The next use of the slot
+    creates a new Connection.
+
+    The garbage collector calls it from any greenlet or thread. Use only
+    calls that do not block here.
     """
     log.warning(
         "read_chunks() stream was dropped without close(); "
@@ -396,14 +430,15 @@ def _release_abandoned_slot(pool, conn):
 
 
 class _PoolReleasingStream:
-    """Wrap a swiftclient chunk iterator so the Connection returns to the pool
-    when the consumer finishes iterating or calls ``close()``.
+    """
+    An iterator on the chunks from swiftclient. It returns its Connection to
+    the pool when the iteration ends or when the caller calls ``close()``.
 
-    Callers should iterate to completion or call ``close()`` explicitly —
-    the Connection is then reused. As a safety net, a dropped stream is
-    caught by a ``weakref.finalize`` callback that closes the Connection
-    and recycles the pool slot, so an abandoned stream (e.g. an HTTP client
-    disconnecting mid-download) can no longer starve the pool.
+    Read the stream to its end or call ``close()``. Then the pool uses the
+    Connection again. The caller can drop the stream, for example when an
+    HTTP client disconnects during a download. Then a ``weakref.finalize``
+    callback closes the Connection and returns the slot to the pool. Thus a
+    dropped stream cannot make the pool empty.
     """
 
     def __init__(self, inner, pool, conn):
@@ -434,6 +469,9 @@ class _PoolReleasingStream:
             raise
 
     def close(self):
+        """
+        Return the Connection to the pool. A second call does nothing.
+        """
         if self._released:
             return
         self._released = True

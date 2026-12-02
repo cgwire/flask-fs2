@@ -14,21 +14,27 @@ from cryptography.hazmat.primitives import hashes, padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.hmac import HMAC
 
-# Fernet's tolerance, kept here: cryptography 51 removed its private constant.
+# The clock skew that Fernet accepts, in seconds. cryptography 51 removed its
+# private constant, thus the value is here.
 _MAX_CLOCK_SKEW = 60
 
 
 class AES256FileEncryptor:
     """
-    Encrypt and decrypt files, by chunks. A token has the layout of a
-    Fernet token, in raw bytes: it is not base64-encoded.
+    Encrypt and decrypt files chunk by chunk.
 
-    The key is 32 url-safe base64-encoded bytes: the first 16 bytes sign
-    with HMAC-SHA256, the last 16 bytes encrypt with AES-CBC. With a 16-byte
-    key, the cipher is AES-128, not AES-256.
+    A token has the layout of a Fernet token, but in raw bytes: it is not
+    base64-encoded. It contains, in this order:
 
-    A token is: the version byte 0x80, an 8-byte timestamp, a 16-byte IV,
-    the ciphertext and a 32-byte HMAC.
+    - the version byte 0x80
+    - a timestamp of 8 bytes
+    - an IV of 16 bytes
+    - the ciphertext
+    - an HMAC of 32 bytes
+
+    The key is 32 bytes, in url-safe base64. The first 16 bytes sign the
+    token with HMAC-SHA256. The last 16 bytes encrypt it with AES-CBC. Thus
+    the cipher is AES-128, not AES-256 as the class name says.
     """
 
     def __init__(
@@ -52,7 +58,7 @@ class AES256FileEncryptor:
     @classmethod
     def generate_key(cls) -> bytes:
         """
-        Return a new random key, url-safe base64-encoded.
+        Return a new random key, in url-safe base64.
         """
         return base64.urlsafe_b64encode(os.urandom(32))
 
@@ -61,9 +67,9 @@ class AES256FileEncryptor:
         content: bytes,
     ) -> bytes:
         """
-        Encrypt bytes in memory and return the token.
+        Encrypt the given bytes in memory and return the token.
 
-        :raises TypeError: If the content is not bytes
+        :raises TypeError: If the content is not bytes.
         """
         if not isinstance(content, bytes):
             raise TypeError("data must be bytes")
@@ -97,13 +103,15 @@ class AES256FileEncryptor:
         chunk_size: int = 1024 * algorithms.AES.block_size,
     ) -> typing.Union[Path, str]:
         """
-        Encrypt a binary stream or a file path into a file, chunk by chunk.
-        It reads the stream to its end and does not close it.
+        Encrypt a binary stream or a file into a file, chunk by chunk, and
+        return the path of the encrypted file.
 
-        If `dest_file_path` is None, write to a new temporary file that the
-        caller must delete. Return the path of the encrypted file.
+        The method reads a stream to its end and does not close it. If
+        `dest_file_path` is None, the method writes to a new temporary file.
+        The caller must delete this file.
 
-        :raises TypeError: If the source is not a stream or an existing file
+        :raises TypeError: If the source is not a stream and not the path of an
+            existing file.
         """
         if hasattr(src_content, "read"):
             # The stream belongs to the caller: do not close it.
@@ -161,11 +169,11 @@ class AES256FileEncryptor:
         chunk_size: int = 1024 * algorithms.AES.block_size,
     ) -> typing.Union[Path, str]:
         """
-        Decrypt the file at `src_file_path` into `dest_file_path` and return
-        `dest_file_path`.
+        Decrypt the file at `src_file_path` into the file at `dest_file_path`
+        and return `dest_file_path`.
 
-        :raises InvalidToken: If the file is not valid, or older than `ttl`
-            seconds
+        :raises InvalidToken: If the file is not a valid token. With `ttl`,
+            also if the token is older than `ttl` seconds.
         """
 
         def create_generator() -> typing.Generator:
@@ -187,13 +195,14 @@ class AES256FileEncryptor:
         ttl: typing.Optional[int] = None,
     ) -> typing.Generator[bytes, None, None]:
         """
-        Decrypt a token that comes in chunks and yield the plain chunks.
+        Decrypt a token that comes in chunks. Yield the plain content in
+        chunks.
 
-        Warning: it checks the HMAC after the last chunk only. The chunks it
-        yields before are not authenticated yet.
+        Warning: do not trust the chunks until the iteration ends without an
+        error. The method examines the HMAC after the last chunk only.
 
-        :raises InvalidToken: If the token is not valid, or older than `ttl`
-            seconds
+        :raises InvalidToken: If the token is not valid. With `ttl`, also if
+            the token is older than `ttl` seconds.
         """
         h = HMAC(self._signing_key, hashes.SHA256())
 
@@ -234,7 +243,7 @@ class AES256FileEncryptor:
             except ValueError:
                 raise InvalidToken
 
-        # Keep the last 32 bytes back: the HMAC can span two chunks.
+        # Do not decrypt the last 32 bytes yet: the HMAC can span two chunks.
         pending = chunk
         for chunk in file_generator:
             pending += chunk
@@ -269,7 +278,7 @@ class AES256FileEncryptor:
         self, file_data: bytes, ttl: typing.Optional[int] = None
     ):
         """
-        Decrypt a token held in memory and return the plain bytes.
+        Decrypt a token that is in memory and return the plain bytes.
         """
         return b"".join(
             self.decrypt_file_from_generator(iter([file_data]), ttl)

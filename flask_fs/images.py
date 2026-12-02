@@ -1,5 +1,6 @@
 """
-This module handle image operations (thumbnailing, resizing...)
+This module contains the image operations: thumbnail, resize and
+optimization.
 """
 
 import logging
@@ -12,12 +13,16 @@ log = logging.getLogger(__name__)
 
 def make_thumbnail(file, size, bbox=None):
     """
-    Generate a thumbnail for a given image file.
+    Return a square thumbnail of the given image file.
 
-    :param file file: The source image file to thumbnail
-    :param int size: The thumbnail size in pixels (Thumbnails are squares)
-    :param tuple bbox: An optionnal Bounding box definition for the thumbnail
-    :returns: A `BytesIO` with the thumbnail image
+    If the caller gives `bbox`, crop the image to this box. If not, put
+    the full image in the center of a transparent background.
+
+    :param file file: The image file.
+    :param int size: The size of each side of the thumbnail, in pixels.
+    :param tuple bbox: An optional bounding box to crop, as
+        (left, upper, right, lower).
+    :returns: A `BytesIO` that contains the thumbnail.
     """
     image = Image.open(file)
     if bbox:
@@ -29,8 +34,8 @@ def make_thumbnail(file, size, bbox=None):
 
 def center_thumbnail(image, size):
     """
-    Resize the image to fit in a square of `size` pixels, centered on a
-    transparent background.
+    Return a square image of `size` pixels with the given image in its
+    center, on a transparent background. The image keeps its proportions.
     """
     result = Image.new("RGBA", (size, size), (255, 255, 255, 0))
     if image.size[0] > image.size[1]:
@@ -46,15 +51,17 @@ def center_thumbnail(image, size):
 
 def crop_thumbnail(image, size, bbox):
     """
-    Crop the image to `bbox`, then resize it to a square of `size` pixels.
+    Crop the given image to `bbox`, then resize the result to a square of
+    `size` pixels. The image can lose its proportions.
     """
     return image.crop(bbox).resize((size, size), Image.LANCZOS)
 
 
 def resize(file, size):
     """
-    Shrink the image to fit in a square of `size` pixels, if it is bigger.
-    Always return a `BytesIO`, also when the image is not resized.
+    Return the given image file as a `BytesIO`. If a side of the image is
+    larger than `size` pixels, make the image smaller first. The image
+    keeps its proportions.
     """
     image = Image.open(file)
     if image.size[0] > size or image.size[1] > size:
@@ -68,8 +75,8 @@ def resize(file, size):
 
 def optimize(file):
     """
-    Save the image again with the Pillow `optimize` option.
-    Return a `BytesIO`.
+    Save the given image file again with the `optimize` option of Pillow.
+    Return the result as a `BytesIO`.
     """
     image = Image.open(file)
     return _img_to_file(image)

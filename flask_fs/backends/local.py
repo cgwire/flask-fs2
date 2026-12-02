@@ -28,12 +28,13 @@ def sha1(file):
 
 class LocalBackend(BaseBackend):
     """
-    A local file system storage
+    A backend that stores the files in the local file system.
 
-    Expect the following settings:
+    It uses this setting:
 
-    - `root`: The file system root (optional, default: the storage name
-      in `FS_LOCAL_ROOT`, else in `FS_ROOT`).
+    - `root`: The root directory of the files. It is optional. The default
+      value is the directory with the name of the storage in
+      `FS_LOCAL_ROOT`, or in `FS_ROOT` if `FS_LOCAL_ROOT` is absent.
     """
 
     @cached_property
@@ -82,6 +83,10 @@ class LocalBackend(BaseBackend):
                 return f.write(self.as_binary(content))
 
     def delete(self, filename):
+        """
+        Delete the given file. If the filename is a directory, delete the
+        directory and all its content.
+        """
         dest = self.path(filename)
         if os.path.isdir(dest):
             shutil.rmtree(dest, ignore_errors=True)
@@ -118,15 +123,23 @@ class LocalBackend(BaseBackend):
                 yield os.path.join(prefix, f) if prefix != "." else f
 
     def path(self, filename):
-        """Return the full path for a given filename in the storage"""
+        """
+        Return the full path of the given file: the root followed by the
+        filename.
+        """
         return os.path.join(self.root, filename)
 
     def serve(self, filename):
-        """Serve files for storages with direct file access"""
+        """
+        Return the response that sends the given file from the root directory.
+        """
         return send_from_directory(self.root, filename)
 
     def get_metadata(self, filename):
-        """Fetch all available metadata"""
+        """
+        Return the SHA-1 checksum, the size, the MIME type and the modification
+        date of the given file.
+        """
         dest = self.path(filename)
         with open(dest, "rb", buffering=0) as f:
             checksum = "sha1:{0}".format(sha1(f))
