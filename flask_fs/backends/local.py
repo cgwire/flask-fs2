@@ -85,7 +85,8 @@ class LocalBackend(BaseBackend):
         self.ensure_path(filename)
         with self.open(filename, "wb") as f:
             if hasattr(content, "read"):
-                return f.write(content.read())
+                shutil.copyfileobj(content, f)
+                return f.tell()
             else:
                 return f.write(self.as_binary(content))
 

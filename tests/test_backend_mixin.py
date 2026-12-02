@@ -182,6 +182,15 @@ class BackendTestCase(object):
         assert not self.file_exists("test/file.02")
         assert not self.file_exists("test")
 
+    def test_write_reads_a_large_file_by_parts(self, faker):
+        content = bytes(faker.binary(length=3 * 1024 * 1024))
+        file = PartReads(content)
+
+        self.backend.write("large.bin", file)
+
+        self.assert_bin_equal("large.bin", content)
+        assert file.largest_read < len(content)
+
     def test_save_reads_a_large_file_by_parts(self, faker):
         content = bytes(faker.binary(length=3 * 1024 * 1024))
         file = PartReads(content)
