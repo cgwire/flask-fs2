@@ -6,13 +6,15 @@ import binascii
 import io
 import tempfile
 
-from cryptography import utils
-from cryptography.fernet import InvalidToken, _MAX_CLOCK_SKEW
+from cryptography.fernet import InvalidToken
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.hmac import HMAC
 from pathlib import Path
+
+# Fernet's tolerance, kept here: cryptography 51 removed its private constant.
+_MAX_CLOCK_SKEW = 60
 
 
 class AES256FileEncryptor:
@@ -42,7 +44,8 @@ class AES256FileEncryptor:
         self,
         content: bytes,
     ) -> bytes:
-        utils._check_bytes("data", content)
+        if not isinstance(content, bytes):
+            raise TypeError("data must be bytes")
 
         current_time = int(time.time())
         iv = os.urandom(16)

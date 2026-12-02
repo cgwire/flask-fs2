@@ -77,3 +77,27 @@ class S3BackendTest(BackendTestCase):
     #     backend = LocalBackend('default', Config({}))
     #     with self.app.app_context():
     #         self.assertEqual(backend.root, root)
+
+
+def test_s3_backend_passes_its_settings_to_boto3(mocker):
+    """The S3 server of the tests accepts any credentials: check them here."""
+    session = mocker.patch("flask_fs.backends.s3.boto3.session.Session")
+    config = Config(
+        endpoint=S3_SERVER,
+        region=S3_REGION,
+        access_key=S3_ACCESS_KEY,
+        secret_key=S3_SECRET_KEY,
+    )
+
+    S3Backend("test", config)
+
+    resource = session.return_value.resource
+    resource.assert_called_once_with(
+        "s3",
+        config=mocker.ANY,
+        endpoint_url=S3_SERVER,
+        region_name=S3_REGION,
+        aws_access_key_id=S3_ACCESS_KEY,
+        aws_secret_access_key=S3_SECRET_KEY,
+    )
+    assert resource.call_args.kwargs["config"].signature_version == "s3v4"
