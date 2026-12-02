@@ -1,3 +1,5 @@
+import io
+
 from flask_fs import files
 from flask_fs.crypto import AES256FileEncryptor
 
@@ -87,7 +89,16 @@ class BaseBackend(object):
         :param filename: The filename of the destination in the storage.
         :param overwrite: Not used. `Storage.save()` examines the overwrite.
         """
-        self.write(filename, file_or_wfs.read())
+        stream = getattr(file_or_wfs, "stream", file_or_wfs)
+        if (
+            isinstance(stream, io.TextIOBase)
+            or not hasattr(stream, "seek")
+            or not getattr(stream, "seekable", lambda: True)()
+        ):
+            # Not all the backends can send this stream by parts.
+            stream = file_or_wfs.read()
+        # With a stream, the backend does not hold the full file in memory.
+        self.write(filename, stream)
         return filename
 
     def metadata(self, filename):
