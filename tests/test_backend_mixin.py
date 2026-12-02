@@ -125,6 +125,20 @@ class BackendTestCase(object):
         assert max(len(chunk) for chunk in chunks) <= 1024
         assert b"".join(chunks) == content
 
+    def test_is_missing_finds_the_error_of_a_missing_file(self):
+        with pytest.raises(Exception) as read:
+            self.backend.read("missing.test")
+        with pytest.raises(Exception) as copy:
+            self.backend.copy("missing.test", "other.test")
+
+        assert self.backend.is_missing("missing.test", read.value)
+        assert self.backend.is_missing("missing.test", copy.value)
+
+    def test_is_missing_refuses_a_failure_on_a_file_that_exists(self):
+        self.put_file("file.test", "test")
+
+        assert not self.backend.is_missing("file.test", OSError("reset"))
+
     def test_read_chunks_of_a_missing_file_fails_at_the_call(self):
         with pytest.raises(Exception):
             self.backend.read_chunks("missing.test")

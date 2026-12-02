@@ -521,3 +521,17 @@ def test_exists_fails_when_swift_cannot_tell_if_the_file_exists(
     assert backend._pool.qsize() == 1
     assert backend.exists("kept")
     assert not backend.exists("missing")
+
+
+def test_is_missing_makes_no_request_and_refuses_a_failure(
+    container_name, monkeypatch
+):
+    backend = SwiftBackend(container_name, _config())
+    backend.write("kept", b"hello world")
+    busy = swiftclient.ClientException("busy", http_status=503)
+    missing = swiftclient.ClientException("not found", http_status=404)
+    monkeypatch.setattr(backend, "_acquire_slot", None)
+
+    assert not backend.is_missing("kept", busy)
+    assert not backend.is_missing("kept", OSError("connection reset"))
+    assert backend.is_missing("missing", missing)

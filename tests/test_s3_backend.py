@@ -65,6 +65,28 @@ class S3BackendTest(BackendTestCase):
         except ClientError:
             return False
 
+    def requests_of(self, call):
+        requests = []
+        events = self.backend.s3.meta.client.meta.events
+        events.register(
+            "before-call.s3",
+            lambda model, **kwargs: requests.append(model.name),
+        )
+        call()
+        return requests
+
+    def test_is_missing_makes_no_request_and_refuses_a_failure(self):
+        self.put_file("file.test", "test")
+        busy = ClientError({"Error": {"Code": "503"}}, "GetObject")
+
+        requests = self.requests_of(
+            lambda: self.backend.is_missing("file.test", busy)
+        )
+
+        assert requests == []
+        assert not self.backend.is_missing("file.test", busy)
+        assert not self.backend.is_missing("file.test", OSError("reset"))
+
     def test_exists_fails_when_s3_cannot_tell_if_the_file_exists(self, mocker):
         self.put_file("file.test", "test")
         busy = ClientError({"Error": {"Code": "503"}}, "HeadObject")

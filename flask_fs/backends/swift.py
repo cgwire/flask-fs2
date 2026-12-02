@@ -226,6 +226,9 @@ class SwiftBackend(BaseBackend):
                     raise
                 return False
 
+    def is_missing(self, filename, error):
+        return getattr(error, "http_status", None) == 404
+
     @contextmanager
     def open(self, filename, mode="r", encoding="utf8"):
         if "r" in mode:

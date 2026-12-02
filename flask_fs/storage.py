@@ -533,5 +533,5 @@ class Storage(object):
         The storage calls this method only after a failure. Thus a successful
         operation does not make a request to find if the file exists.
         """
-        if not self.backend.exists(filename):
+        if self.backend.is_missing(filename, error):
             raise FileNotFound(filename) from error

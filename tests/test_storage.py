@@ -152,7 +152,7 @@ def test_read_not_found(app, mock_backend):
 
     backend = mock_backend.return_value
     backend.read.side_effect = OSError("no such file")
-    backend.exists.return_value = False
+    backend.is_missing.return_value = True
 
     with pytest.raises(fs.FileNotFound):
         storage.read("file.test")
@@ -166,10 +166,14 @@ def test_read_keeps_the_error_of_the_backend_when_the_file_exists(
 
     backend = mock_backend.return_value
     backend.read.side_effect = OSError("connection reset")
-    backend.exists.return_value = True
+    backend.is_missing.return_value = False
 
     with pytest.raises(OSError):
         storage.read("file.test")
+
+    backend.is_missing.assert_called_with(
+        "file.test", backend.read.side_effect
+    )
 
 
 def test_read_chunks_not_found(app, mock_backend):
@@ -178,7 +182,7 @@ def test_read_chunks_not_found(app, mock_backend):
 
     backend = mock_backend.return_value
     backend.read_chunks.side_effect = OSError("no such file")
-    backend.exists.return_value = False
+    backend.is_missing.return_value = True
 
     with pytest.raises(fs.FileNotFound):
         storage.read_chunks("file.test")
@@ -681,7 +685,7 @@ def test_copy_not_found(app, mock_backend):
 
     backend = mock_backend.return_value
     backend.copy.side_effect = OSError("no such file")
-    backend.exists.return_value = False
+    backend.is_missing.return_value = True
 
     with pytest.raises(fs.FileNotFound):
         storage.copy("file.test", "other.test")

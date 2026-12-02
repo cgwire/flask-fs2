@@ -32,6 +32,17 @@ class BaseBackend(object):
         """
         raise NotImplementedError("Existance checking is not implemented")
 
+    def is_missing(self, filename, error):
+        """
+        Return True if the given error of an operation on the given file
+        comes from a file that does not exist.
+
+        The default implementation asks the backend if the file exists.
+        Override this method if the error itself gives the answer: then the
+        storage makes no second request after a failure.
+        """
+        return not self.exists(filename)
+
     def open(self, filename, *args, **kwargs):
         """
         Open the given file and return a file-like object. The filename is

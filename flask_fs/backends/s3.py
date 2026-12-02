@@ -93,6 +93,11 @@ class S3Backend(BaseBackend):
             return False
         return True
 
+    def is_missing(self, filename, error):
+        if not isinstance(error, ClientError):
+            return False
+        return error.response["Error"]["Code"] in ("404", "NoSuchKey")
+
     @contextmanager
     def open(self, filename, mode="r", encoding="utf8"):
         obj = self.bucket.Object(filename)
