@@ -6,14 +6,11 @@ services:
     ports:
       - "27017:27017"
 
+  # MinIO no longer publishes images; moto accepts any credentials.
   s3:
-    image: minio/minio
-    environment:
-      MINIO_ACCESS_KEY: ABCDEFGHIJKLMNOQRSTU
-      MINIO_SECRET_KEY: abcdefghiklmnoqrstuvwxyz1234567890abcdef
-    command: server /export
+    image: motoserver/moto:5.2.6
     ports:
-      - "9000:9000"
+      - "9000:5000"
 
   swift:
     image: morrisjobke/docker-swift-onlyone
