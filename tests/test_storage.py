@@ -470,6 +470,15 @@ def test_url(app):
     assert storage.url("test.txt", external=True) == expected_url
 
 
+def test_url_of_a_storage_that_is_not_configured(app):
+    storage = fs.Storage("test")
+
+    app.configure()
+
+    expected_url = url_for("fs.get_file", fs="test", filename="test.txt")
+    assert storage.url("test.txt") == expected_url
+
+
 def test_url_from_config_without_scheme(app):
     storage = fs.Storage("test")
 

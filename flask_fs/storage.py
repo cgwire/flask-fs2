@@ -97,6 +97,7 @@ class Storage(object):
         self.config = Config()
         self.upload_to = upload_to
         self.backend = None
+        self.backend_prefix = None
         self.overwrite = overwrite
 
     def configure(self, app):
@@ -194,7 +195,10 @@ class Storage(object):
         with current_app.app_context():
             return bool(
                 self.config.get("url")
-                or current_app.config.get(f"{self.backend_prefix}URL")
+                or (
+                    self.backend_prefix
+                    and current_app.config.get(f"{self.backend_prefix}URL")
+                )
                 or current_app.config.get("FS_URL")
             )
 
