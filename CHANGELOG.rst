@@ -4,6 +4,9 @@ Changelog
 Current
 -------
 
+- Crypto: ``encrypt_file()`` no longer closes a stream that the caller gave.
+  Thus ``Storage.write()`` accepts a ``FileStorage`` on an encrypted storage,
+  and the caller closes its own streams.
 - Storage: ``FS_URL`` and ``FS_{BACKEND}_URL`` without a trailing slash keep
   their last path segment. Before, ``http://cdn/static`` gave
   ``http://cdn/{storage}/`` and not ``http://cdn/static/{storage}/``.

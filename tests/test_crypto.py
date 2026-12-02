@@ -1,3 +1,4 @@
+import io
 import os
 import tempfile
 import time
@@ -46,6 +47,16 @@ def test_encrypt_file(encryptor, plaintext_file, tmp_path):
     )
     assert os.path.exists(encrypted_file_path)
     assert os.path.getsize(encrypted_file_path) > 0
+
+
+def test_encrypt_file_keeps_the_stream_of_the_caller_open(encryptor, tmp_path):
+    stream = io.BytesIO(b"Hello, World!")
+
+    encrypted = encryptor.encrypt_file(stream, str(tmp_path / "encrypted"))
+
+    assert not stream.closed
+    with open(encrypted, "rb") as file:
+        assert encryptor.decrypt_entire_file(file.read()) == b"Hello, World!"
 
 
 def test_decrypt_file(encryptor, encrypted_file, tmp_path):

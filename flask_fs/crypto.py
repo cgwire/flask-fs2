@@ -1,5 +1,6 @@
 import base64
 import binascii
+import contextlib
 import io
 import os
 import tempfile
@@ -97,7 +98,7 @@ class AES256FileEncryptor:
     ) -> typing.Union[Path, str]:
         """
         Encrypt a binary stream or a file path into a file, chunk by chunk.
-        It closes the source stream.
+        It reads the stream to its end and does not close it.
 
         If `dest_file_path` is None, write to a new temporary file that the
         caller must delete. Return the path of the encrypted file.
@@ -105,7 +106,8 @@ class AES256FileEncryptor:
         :raises TypeError: If the source is not a stream or an existing file
         """
         if hasattr(src_content, "read"):
-            src_stream = src_content
+            # The stream belongs to the caller: do not close it.
+            src_stream = contextlib.nullcontext(src_content)
         elif os.path.isfile(src_content):
             src_stream = open(src_content, "rb")
         else:

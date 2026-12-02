@@ -5,6 +5,8 @@ from flask import url_for
 
 import flask_fs as fs
 
+ENCRYPTION_KEY = "jHEyo0GjTZDCUEnCkMcaF-LIxmnOix8b3JH633I7dls="
+
 
 def test_by_name(app, mock_backend):
     storage = fs.Storage("test_storage")
@@ -312,25 +314,38 @@ def test_save_from_file_storage(app, mock_backend, utils):
     backend.save.assert_called_with(wfs, "test.txt")
 
 
-def test_save_encrypted(app, mock_encrypted_backend, utils):
+def test_save_encrypted(app, utils, tmp_path):
     storage = fs.Storage("test")
     wfs = utils.filestorage("test.txt", "It's an encrypted file.")
 
-    app.configure(storage)
-
-    backend = mock_encrypted_backend.return_value
-    backend.exists.return_value = False
-
-    filename = storage.save(wfs)
-
-    assert filename == "test.txt"
-    backend.save.assert_not_called()
-    args = backend.write.call_args.args
-    assert args[0] == "test.txt"
-    assert (
-        storage.backend.encryptor.decrypt_entire_file(args[1])
-        == b"It's an encrypted file."
+    app.configure(
+        storage,
+        FS_ROOT=str(tmp_path),
+        TEST_FS_AES256_ENCRYPTED=True,
+        TEST_FS_AES256_KEY=ENCRYPTION_KEY,
     )
+
+    assert storage.save(wfs) == "test.txt"
+
+    assert storage.read("test.txt") == b"It's an encrypted file."
+    stored = (tmp_path / "test" / "test.txt").read_bytes()
+    assert b"encrypted file" not in stored
+
+
+def test_write_encrypted_file_storage(app, utils, tmp_path):
+    storage = fs.Storage("test")
+    wfs = utils.filestorage("test.txt", "It's an encrypted file.")
+
+    app.configure(
+        storage,
+        FS_ROOT=str(tmp_path),
+        TEST_FS_AES256_ENCRYPTED=True,
+        TEST_FS_AES256_KEY=ENCRYPTION_KEY,
+    )
+
+    storage.write("test.txt", wfs)
+
+    assert storage.read("test.txt") == b"It's an encrypted file."
 
 
 def test_save_with_filename(app, mock_backend, utils):

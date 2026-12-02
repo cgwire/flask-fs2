@@ -418,10 +418,7 @@ class Storage(object):
             raise FileExists(filename)
 
         if self.backend.encryptor is not None:
-            self.backend.write(
-                filename,
-                self.backend.encryptor.encrypt_content(file_or_wfs.read()),
-            )
+            self.write(filename, file_or_wfs, overwrite=True)
         else:
             self.backend.save(file_or_wfs, filename)
 
