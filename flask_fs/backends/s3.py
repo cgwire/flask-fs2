@@ -13,15 +13,18 @@ log = logging.getLogger(__name__)
 
 class S3Backend(BaseBackend):
     """
-    An Amazon S3 Backend (compatible with any S3-like API)
+    A backend for Amazon S3 and for the services that have the same API.
 
-    Expect the following settings:
+    The name of the bucket is the name of the storage.
 
-    - `endpoint`: The S3 API endpoint.
-    - `region`: The region to work on.
-    - `access_key`: The AWS credential access key.
-    - `secret_key`: The AWS credential secret key.
-    - `create_bucket`: Create the bucket if it does not exist (optional, default: False).
+    It uses these settings:
+
+    - `endpoint`: The URL of the S3 API.
+    - `region`: The region of the bucket.
+    - `access_key`: The access key of the AWS credentials.
+    - `secret_key`: The secret key of the AWS credentials.
+    - `create_bucket`: If True, create the bucket if it does not exist.
+      It is optional. The default value is False.
     """
 
     def __init__(self, name, config):
@@ -64,6 +67,10 @@ class S3Backend(BaseBackend):
                     pass
 
     def exists(self, filename):
+        """
+        Return True if the given file exists. Also return False when the
+        request fails for a different reason.
+        """
         try:
             self.bucket.Object(filename).load()
         except ClientError:
@@ -95,7 +102,13 @@ class S3Backend(BaseBackend):
         )
 
     def delete(self, filename):
-        for obj in self.bucket.objects.filter(Prefix=filename):
+        """
+        Delete the given file. If the filename is a directory, delete all the
+        files in it.
+        """
+        self.bucket.Object(filename).delete()
+        prefix = filename.rstrip("/") + "/"
+        for obj in self.bucket.objects.filter(Prefix=prefix):
             obj.delete()
 
     def copy(self, filename, target):
@@ -110,7 +123,10 @@ class S3Backend(BaseBackend):
             yield f.key
 
     def get_metadata(self, filename):
-        """Fetch all availabe metadata"""
+        """
+        Return the checksum, the size, the MIME type and the modification date
+        of the given file. The checksum is the ETag of the object.
+        """
         obj = self.bucket.Object(filename)
         checksum = "md5:{0}".format(obj.e_tag[1:-1])
         mime = obj.content_type.split(";", 1)[0] if obj.content_type else None
@@ -120,7 +136,3 @@ class S3Backend(BaseBackend):
             "mime": mime,
             "modified": obj.last_modified,
         }
-
-    # def serve(self, filename):
-    #     file = self.fs.get_last_version(filename)
-    #     return send_file(file, mimetype=file.content_type)

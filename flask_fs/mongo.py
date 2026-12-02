@@ -14,7 +14,9 @@ log = logging.getLogger(__name__)
 
 
 class FileReference(object):
-    """Implements the FileField interface"""
+    """
+    The value of a `FileField`: a reference to a file in a storage.
+    """
 
     def __init__(
         self,
@@ -36,9 +38,15 @@ class FileReference(object):
         return {"filename": self.filename}
 
     def save(self, wfs, filename=None):
-        """Save a Werkzeug FileStorage object"""
+        """
+        Save the given `FileStorage` in the storage and return its filename.
+
+        If the field has a `basename` callable and the caller gives no
+        filename, the filename is this basename with the extension of the
+        uploaded file.
+        """
         if self.basename and not filename:
-            ext = extension(filename or wfs.filename)
+            ext = extension(wfs.filename)
             filename = ".".join([self.basename(self._instance), ext])
         prefix = (
             self.upload_to(self._instance)
@@ -78,7 +86,10 @@ class FileReference(object):
 
 
 class ImageReference(FileReference):
-    """Implements the ImageField interface"""
+    """
+    The value of an `ImageField`: a reference to an image, to its original
+    and to its thumbnails.
+    """
 
     def __init__(
         self,
@@ -112,7 +123,15 @@ class ImageReference(FileReference):
         return data
 
     def save(self, file_or_wfs, filename=None, bbox=None, overwrite=None):
-        """Save a Werkzeug FileStorage object"""
+        """
+        Save the given image in the storage and return its filename.
+
+        If the field has a `max_size` or the optimization is on, the method
+        also saves the original image. If the field has thumbnail sizes, the
+        method saves one thumbnail for each size.
+
+        :raises ValueError: If there is no filename.
+        """
         self._mark_as_changed()
         override = filename is not None
         filename = filename or getattr(file_or_wfs, "filename")
@@ -147,13 +166,10 @@ class ImageReference(FileReference):
         if self.max_size:
             resized = resize(file_or_wfs, self.max_size)
             file_or_wfs.seek(0)
-            if resized:
-                self.original = self.fs.save(
-                    file_or_wfs, name("original"), **kwargs
-                )
-                self.filename = self.fs.save(resized, name(), **kwargs)
-            else:
-                self.filename = self.fs.save(file_or_wfs, name(), **kwargs)
+            self.original = self.fs.save(
+                file_or_wfs, name("original"), **kwargs
+            )
+            self.filename = self.fs.save(resized, name(), **kwargs)
         elif should_optimize:
             optimized = optimize(file_or_wfs)
             file_or_wfs.seek(0)
@@ -184,14 +200,22 @@ class ImageReference(FileReference):
         self._original = value
 
     def thumbnail(self, size):
-        """Get the thumbnail filename for a given size"""
+        """
+        Return the filename of the thumbnail that has the given size. If no
+        thumbnail exists for this size, return None.
+
+        :raises ValueError: If the size is not a thumbnail size of the field.
+        """
         if size in self.thumbnail_sizes:
             return self.thumbnails.get(str(size))
         else:
             raise ValueError("Unregistered thumbnail size {0}".format(size))
 
     def full(self, external=False):
-        """Get the full image URL in respect with ``max_size``"""
+        """
+        Return the URL of the main image. If the field has a `max_size`, the
+        main image is the resized image. If there is no image, return None.
+        """
         return (
             self.fs.url(self.filename, external=external)
             if self.filename
@@ -200,9 +224,13 @@ class ImageReference(FileReference):
 
     def best_url(self, size=None, external=False):
         """
-        Provide the best thumbnail for downscaling.
+        Return the URL of the smallest thumbnail that is not smaller than
+        `size`.
 
-        If there is no match, provide the bigger if exists or the original
+        If `size` is absent or larger than all the thumbnails, return the URL
+        of the largest thumbnail. If the field has no thumbnail sizes, return
+        the URL of the main image. This method sorts the thumbnail sizes of
+        the field.
         """
         if not self.thumbnail_sizes:
             return self.url
@@ -221,14 +249,13 @@ class ImageReference(FileReference):
 
     def rerender(self):
         """
-        Rerender all derived images from the original.
-        If optmization settings or expected sizes changed,
-        they will be used for the new rendering.
+        Make all the derived images again from the original image. The method
+        uses the current optimization setting and the current sizes.
         """
         with self.fs.open(self.original, "rb") as f_img:
             img = io.BytesIO(
                 f_img.read()
-            )  # Store the image in memory to avoid overwritting
+            )  # Read the image into memory: save() replaces the file.
         self.save(img, filename=self.filename, bbox=self.bbox, overwrite=True)
 
     __call__ = best_url
@@ -236,7 +263,7 @@ class ImageReference(FileReference):
 
 class FileField(BaseField):
     """
-    Store reference to files in a given storage.
+    A field that stores a reference to a file in a storage.
     """
 
     proxy_class = FileReference
@@ -293,10 +320,10 @@ class FileField(BaseField):
 
 class ImageField(FileField):
     """
-    Store reference to images in a given Storage.
+    A field that stores a reference to an image in a storage.
 
-    Allow to automatically generate thumbnails or resized image.
-    Original image always stay untouched.
+    It can make thumbnails and a resized image automatically. The original
+    image does not change.
     """
 
     proxy_class = ImageReference

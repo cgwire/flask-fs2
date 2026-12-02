@@ -4,6 +4,28 @@ Changelog
 Current
 -------
 
+- Crypto: ``encrypt_file()`` no longer closes a stream that the caller gave.
+  Thus ``Storage.write()`` accepts a ``FileStorage`` on an encrypted storage,
+  and the caller closes its own streams.
+- Storage: ``FS_URL`` and ``FS_{BACKEND}_URL`` without a trailing slash keep
+  their last path segment. Before, ``http://cdn/static`` gave
+  ``http://cdn/{storage}/`` and not ``http://cdn/static/{storage}/``.
+- Storage: the ``extensions`` argument and ``{NAME}_FS_DENY`` now restrict
+  the allowed extensions. Before, the default extensions (``txt``, ``png``,
+  ...) were always allowed: ``Storage("img", IMAGES)`` accepted ``.txt``
+  and ``IMG_FS_DENY = ["png"]`` did nothing.
+- S3 and GridFS backends: ``delete("a.png")`` no longer deletes the other
+  files whose name starts with ``a.png`` (``a.png.bak``). It deletes the
+  file and the files under ``a.png/``, like the local and Swift backends.
+- Crypto: reading an encrypted file by chunks no longer raises
+  ``InvalidToken`` on a valid file when the header or the HMAC spans two
+  chunks.
+- Storage: ``save()`` now encrypts the file on an encrypted storage. Before,
+  it wrote the content as is and ``read()`` raised ``InvalidToken``.
+- Storage: on an encrypted storage, ``write()`` now accepts ``str`` content
+  and no longer reads ``bytes`` content as a file path.
+- Storage: ``url()`` now uses ``FS_{BACKEND}_URL``. Before, it returned the
+  route of the ``fs`` blueprint when ``FS_URL`` was not set.
 - Crypto: no longer import private names from ``cryptography``.
   ``cryptography`` 51 removed ``fernet._MAX_CLOCK_SKEW``, so importing
   ``flask_fs.crypto`` or any backend failed with an ``ImportError``.

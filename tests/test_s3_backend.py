@@ -65,16 +65,6 @@ class S3BackendTest(BackendTestCase):
         except ClientError:
             return False
 
-    # def test_root(self):
-    #     self.assertEqual(self.backend.root, self.test_dir)
-
-    # def test_default_root(self):
-    #     self.app.config['FS_ROOT'] = self.test_dir
-    #     root = self.filename('default')
-    #     backend = LocalBackend('default', Config({}))
-    #     with self.app.app_context():
-    #         self.assertEqual(backend.root, root)
-
 
 def test_s3_backend_passes_its_settings_to_boto3(mocker):
     """The S3 server of the tests accepts any credentials: check them here."""

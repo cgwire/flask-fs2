@@ -1,8 +1,9 @@
 from os.path import join
 
+import pytest
 from flask import url_for
 
-from flask_fs import DEFAULTS, NONE, Storage
+from flask_fs import DEFAULTS, IMAGES, NONE, Storage
 from flask_fs.backends.local import LocalBackend
 
 
@@ -64,6 +65,12 @@ def test_custom_url(app):
     assert files.base_url == "http://somewhere.net/test/files/"
 
 
+def test_custom_url_without_trailing_slash(app):
+    files = Storage("files")
+    app.configure(files, FS_URL="http://somewhere.net/test")
+    assert files.base_url == "http://somewhere.net/test/files/"
+
+
 def test_custom_f_url(app):
     files = Storage("files")
     app.configure(
@@ -116,5 +123,26 @@ def test_configuration_cascading(app):
 
 def test_configurable_extensions(app):
     files = Storage("files", NONE)
-    app.configure(files, FS_ALLOW=["txt"])
+    app.configure(files, FILES_FS_ALLOW=["txt"])
     assert files.extension_allowed("txt")
+    assert not files.extension_allowed("png")
+
+
+def test_extensions_restrict_the_defaults(app):
+    files = Storage("files", IMAGES)
+    app.configure(files)
+    assert files.extension_allowed("png")
+    assert not files.extension_allowed("txt")
+
+
+def test_denied_extensions(app):
+    files = Storage("files")
+    app.configure(files, FILES_FS_DENY=["png"])
+    assert files.extension_allowed("txt")
+    assert not files.extension_allowed("png")
+
+
+def test_unknown_backend(app):
+    files = Storage("files")
+    with pytest.raises(ValueError):
+        app.configure(files, FS_BACKEND="unknown")

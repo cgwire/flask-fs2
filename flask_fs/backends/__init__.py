@@ -9,7 +9,7 @@ DEFAULT_BACKEND = "local"
 
 class BaseBackend(object):
     """
-    Abstract class to implement backend.
+    The base class of the backends. Each backend overrides its methods.
     """
 
     root = None
@@ -25,63 +25,77 @@ class BaseBackend(object):
             self.encryptor = None
 
     def exists(self, filename):
-        """Test wether a file exists or not given its filename in the storage"""
+        """
+        Return True if the given file exists in the storage.
+        """
         raise NotImplementedError("Existance checking is not implemented")
 
     def open(self, filename, *args, **kwargs):
-        """Open a file given its filename relative to the storage root"""
+        """
+        Open the given file and return a file-like object. The filename is
+        relative to the root of the storage.
+        """
         raise NotImplementedError("Open operation is not implemented")
 
     def read(self, filename):
-        """Read a file content given its filename in the storage"""
+        """
+        Return the content of the given file.
+        """
         raise NotImplementedError("Read operation is not implemented")
 
     def read_chunks(self, filename, chunk_size=1024 * 1024):
-        """Read a file content by chunks given its filename in the storage"""
+        """
+        Return an iterator on the content of the given file, chunk by chunk.
+        """
         raise NotImplementedError("Read chunks operation is not implemented")
 
     def write(self, filename, content):
-        """Write content into a file given its filename in the storage"""
+        """
+        Write the given content into the given file.
+        """
         raise NotImplementedError("Write operation is not implemented")
 
     def delete(self, filename):
-        """Delete a file given its filename in the storage"""
+        """
+        Delete the given file. If the filename is a directory, delete all the
+        files in it.
+        """
         raise NotImplementedError("Delete operation is not implemented")
 
     def copy(self, filename, target):
-        """Copy a file given its filename to another path in the storage"""
+        """
+        Copy the given file to a different filename in the same storage.
+        """
         raise NotImplementedError("Copy operation is not implemented")
 
     def move(self, filename, target):
         """
-        Move a file given its filename to another path in the storage
+        Move the given file to a different filename in the same storage.
 
-        Default implementation perform a copy then a delete.
-        Backends should overwrite it if there is a better way.
+        The default implementation copies the file, then deletes the source.
+        Override this method if the backend has a better operation.
         """
         self.copy(filename, target)
         self.delete(filename)
 
     def save(self, file_or_wfs, filename, overwrite=False):
         """
-        Save a file-like object or a `werkzeug.datastructures.FileStorage` with
-        the specified filename.
+        Save a file-like object or a `werkzeug.datastructures.FileStorage`
+        with the given filename and return the filename.
 
-        :param storage: The file or the storage to be saved.
-        :param filename: The destination in the storage.
-        :param overwrite: if `False`, raise an exception if file exists in storage
-
-        :raises FileExists: when file exists and overwrite is `False`
+        :param file_or_wfs: The file or the `FileStorage` to save.
+        :param filename: The filename of the destination in the storage.
+        :param overwrite: Not used. `Storage.save()` examines the overwrite.
         """
         self.write(filename, file_or_wfs.read())
         return filename
 
     def metadata(self, filename):
         """
-        Fetch all available metadata for a given file
+        Return all the available metadata of the given file. If the backend
+        gives no MIME type, find one from the filename.
         """
         meta = self.get_metadata(filename)
-        # Fix backend mime misdetection
         meta["mime"] = meta.get("mime") or files.mime(
             filename, self.DEFAULT_MIME
         )
@@ -89,16 +103,22 @@ class BaseBackend(object):
 
     def get_metadata(self, filename):
         """
-        Backend specific method to retrieve metadata for a given file
+        Return the metadata of the given file. Each backend implements this
+        method.
         """
-        raise NotImplementedError("Copy operation is not implemented")
+        raise NotImplementedError("Metadata operation is not implemented")
 
     def serve(self, filename):
-        """Serve a file given its filename"""
+        """
+        Return the response that serves the given file.
+        """
         raise NotImplementedError("serve operation is not implemented")
 
     def as_binary(self, content, encoding="utf8"):
-        """Perform content encoding for binary write"""
+        """
+        Return the given content as bytes. If the content is a str, encode it
+        with the given encoding.
+        """
         if isinstance(content, str):
             return content.encode(encoding)
         else:

@@ -1,5 +1,6 @@
 import gc
 import io
+import queue
 
 import pytest
 
@@ -16,7 +17,12 @@ pytestmark = pytest.mark.skipif(
 
 import swiftclient  # noqa: E402
 
-from flask_fs.backends.swift import SwiftBackend  # noqa: E402
+from flask_fs.backends.swift import (  # noqa: E402
+    ETagMismatchError,
+    PoolExhaustedError,
+    SwiftBackend,
+    _PoolReleasingStream,
+)
 from flask_fs.storage import Config  # noqa: E402
 
 USER = "test:tester"
@@ -241,6 +247,18 @@ def test_abandoned_stream_releases_slot(container_name):
     assert backend.exists("leak-check")
 
 
+def test_release_recycles_the_slot_of_a_broken_connection(container_name):
+    backend = SwiftBackend(
+        container_name, _config(pool_size=1, pool_timeout=2)
+    )
+    conn = backend._acquire_slot() or backend._new_connection()
+
+    backend._release(conn, healthy=False)
+
+    assert backend._pool.qsize() == 1
+    assert backend._pool.get_nowait() is None
+
+
 def test_closed_stream_does_not_release_twice(container_name):
     backend = SwiftBackend(
         container_name, _config(pool_size=1, pool_timeout=2)
@@ -255,3 +273,126 @@ def test_closed_stream_does_not_release_twice(container_name):
 
     assert backend._pool.qsize() == 1, "slot must be released exactly once"
     assert backend.exists("close-check")
+
+
+@pytest.mark.parametrize(
+    "error, kept",
+    [
+        (swiftclient.ClientException("not found", http_status=404), True),
+        (swiftclient.ClientException("server error", http_status=500), False),
+        (swiftclient.ClientException("denied", http_status=401), False),
+        (swiftclient.ClientException("no status"), False),
+        (OSError("connection reset"), False),
+    ],
+)
+def test_borrow_keeps_the_connection_after_a_client_error_only(
+    container_name, error, kept
+):
+    backend = SwiftBackend(container_name, _config(pool_size=1))
+
+    with pytest.raises(type(error)):
+        with backend._borrow() as conn:
+            raise error
+
+    assert backend._pool.qsize() == 1
+    assert backend._pool.get_nowait() is (conn if kept else None)
+
+
+def test_pool_exhausted(container_name):
+    backend = SwiftBackend(
+        container_name, _config(pool_size=1, pool_timeout=0.2)
+    )
+    backend._acquire_slot()
+
+    with pytest.raises(PoolExhaustedError):
+        backend.exists("any")
+
+
+def test_read_chunks_of_a_missing_file_gives_the_slot_back(container_name):
+    backend = SwiftBackend(
+        container_name, _config(pool_size=1, pool_timeout=2)
+    )
+
+    with pytest.raises(swiftclient.ClientException):
+        backend.read_chunks("missing")
+
+    assert backend._pool.qsize() == 1
+    assert not backend.exists("missing")
+
+
+class _BrokenChunks:
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        raise OSError("connection reset")
+
+
+class _FakeConnection:
+    closed = False
+
+    def close(self):
+        self.closed = True
+
+
+def test_stream_drops_the_connection_when_a_read_fails():
+    pool = queue.Queue()
+    conn = _FakeConnection()
+    stream = _PoolReleasingStream(_BrokenChunks(), pool, conn)
+
+    with pytest.raises(OSError):
+        next(stream)
+
+    assert conn.closed
+    assert pool.get_nowait() is None
+    assert pool.empty()
+
+
+def test_stream_as_context_manager_gives_the_connection_back():
+    pool = queue.Queue()
+    conn = _FakeConnection()
+
+    with _PoolReleasingStream(iter([b"a", b"b"]), pool, conn) as stream:
+        assert next(stream) == b"a"
+
+    assert not conn.closed
+    assert pool.get_nowait() is conn
+    assert list(stream) == []
+
+
+def _make_swift_lie_about_the_etag(monkeypatch):
+    original = swiftclient.Connection.put_object
+
+    def liar(self, container, name, contents, **kwargs):
+        original(self, container, name, contents, **kwargs)
+        return "0" * 32
+
+    monkeypatch.setattr(swiftclient.Connection, "put_object", liar)
+
+
+def test_etag_mismatch_is_only_logged_by_default(container_name, monkeypatch):
+    backend = SwiftBackend(container_name, _config())
+    _make_swift_lie_about_the_etag(monkeypatch)
+
+    backend.write("bad-etag", b"hello world")
+
+    assert backend.exists("bad-etag")
+
+
+def test_etag_mismatch_raises_and_keeps_the_object(
+    container_name, monkeypatch
+):
+    backend = SwiftBackend(
+        container_name, _config(etag_mismatch_policy="raise")
+    )
+    _make_swift_lie_about_the_etag(monkeypatch)
+
+    with pytest.raises(ETagMismatchError):
+        backend.write("bad-etag", b"hello world")
+
+    assert backend.exists("bad-etag")
+
+
+def test_invalid_etag_mismatch_policy(container_name):
+    with pytest.raises(ValueError):
+        SwiftBackend(container_name, _config(etag_mismatch_policy="ignore"))

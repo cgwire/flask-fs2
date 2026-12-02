@@ -7,7 +7,10 @@ bp = Blueprint("fs", __name__)
 
 @bp.route("/<string:fs>/<path:filename>")
 def get_file(fs, filename):
-    """Serve files for storages with direct file access"""
+    """
+    Serve the given file of the given storage. If the storage or the file
+    does not exist, abort with a 404 error.
+    """
     storage = by_name(fs)
     if storage is None:
         abort(404)

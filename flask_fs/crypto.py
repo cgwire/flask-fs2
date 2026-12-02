@@ -1,5 +1,6 @@
 import base64
 import binascii
+import contextlib
 import io
 import os
 import tempfile
@@ -13,11 +14,29 @@ from cryptography.hazmat.primitives import hashes, padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.hmac import HMAC
 
-# Fernet's tolerance, kept here: cryptography 51 removed its private constant.
+# The clock skew that Fernet accepts, in seconds. cryptography 51 removed its
+# private constant, thus the value is here.
 _MAX_CLOCK_SKEW = 60
 
 
 class AES256FileEncryptor:
+    """
+    Encrypt and decrypt files chunk by chunk.
+
+    A token has the layout of a Fernet token, but in raw bytes: it is not
+    base64-encoded. It contains, in this order:
+
+    - the version byte 0x80
+    - a timestamp of 8 bytes
+    - an IV of 16 bytes
+    - the ciphertext
+    - an HMAC of 32 bytes
+
+    The key is 32 bytes, in url-safe base64. The first 16 bytes sign the
+    token with HMAC-SHA256. The last 16 bytes encrypt it with AES-CBC. Thus
+    the cipher is AES-128, not AES-256 as the class name says.
+    """
+
     def __init__(
         self,
         key: typing.Union[bytes, str],
@@ -38,12 +57,20 @@ class AES256FileEncryptor:
 
     @classmethod
     def generate_key(cls) -> bytes:
+        """
+        Return a new random key, in url-safe base64.
+        """
         return base64.urlsafe_b64encode(os.urandom(32))
 
     def encrypt_content(
         self,
         content: bytes,
     ) -> bytes:
+        """
+        Encrypt the given bytes in memory and return the token.
+
+        :raises TypeError: If the content is not bytes.
+        """
         if not isinstance(content, bytes):
             raise TypeError("data must be bytes")
 
@@ -75,8 +102,20 @@ class AES256FileEncryptor:
         dest_file_path: typing.Union[Path, str] = None,
         chunk_size: int = 1024 * algorithms.AES.block_size,
     ) -> typing.Union[Path, str]:
+        """
+        Encrypt a binary stream or a file into a file, chunk by chunk, and
+        return the path of the encrypted file.
+
+        The method reads a stream to its end and does not close it. If
+        `dest_file_path` is None, the method writes to a new temporary file.
+        The caller must delete this file.
+
+        :raises TypeError: If the source is not a stream and not the path of an
+            existing file.
+        """
         if hasattr(src_content, "read"):
-            src_stream = src_content
+            # The stream belongs to the caller: do not close it.
+            src_stream = contextlib.nullcontext(src_content)
         elif os.path.isfile(src_content):
             src_stream = open(src_content, "rb")
         else:
@@ -129,6 +168,14 @@ class AES256FileEncryptor:
         ttl: typing.Optional[int] = None,
         chunk_size: int = 1024 * algorithms.AES.block_size,
     ) -> typing.Union[Path, str]:
+        """
+        Decrypt the file at `src_file_path` into the file at `dest_file_path`
+        and return `dest_file_path`.
+
+        :raises InvalidToken: If the file is not a valid token. With `ttl`,
+            also if the token is older than `ttl` seconds.
+        """
+
         def create_generator() -> typing.Generator:
             with open(src_file_path, "rb") as src_file:
                 while data := src_file.read(chunk_size):
@@ -146,12 +193,28 @@ class AES256FileEncryptor:
         self,
         file_generator: typing.Generator,
         ttl: typing.Optional[int] = None,
-    ) -> Path:
+    ) -> typing.Generator[bytes, None, None]:
+        """
+        Decrypt a token that comes in chunks. Yield the plain content in
+        chunks.
+
+        Warning: do not trust the chunks until the iteration ends without an
+        error. The method examines the HMAC after the last chunk only.
+
+        :raises InvalidToken: If the token is not valid. With `ttl`, also if
+            the token is older than `ttl` seconds.
+        """
         h = HMAC(self._signing_key, hashes.SHA256())
 
-        chunk = next(file_generator, None)
+        # The 25-byte header can span several chunks.
+        file_generator = iter(file_generator)
+        chunk = b""
+        for data in file_generator:
+            chunk += data
+            if len(chunk) >= 25:
+                break
 
-        if chunk is None or len(chunk) < 25 or chunk[0] != 0x80:
+        if len(chunk) < 25 or chunk[0] != 0x80:
             raise InvalidToken
 
         header, chunk = chunk[:25], chunk[25:]
@@ -173,21 +236,29 @@ class AES256FileEncryptor:
         ).decryptor()
         unpadder = padding.PKCS7(algorithms.AES.block_size).unpadder()
 
-        while chunk is not None:
-            next_chunk = next(file_generator, None)
-            if next_chunk is None:
-                hmac = chunk[-32:]
-                chunk = chunk[:-32]
-
-            h.update(chunk)
+        def decrypt(data):
+            h.update(data)
             try:
-                decrypted_data = unpadder.update(decryptor.update(chunk))
-                if decrypted_data:
-                    yield decrypted_data
+                return unpadder.update(decryptor.update(data))
             except ValueError:
                 raise InvalidToken
 
-            chunk = next_chunk
+        # Do not decrypt the last 32 bytes yet: the HMAC can span two chunks.
+        pending = chunk
+        for chunk in file_generator:
+            pending += chunk
+            if len(pending) > 32:
+                decrypted_data = decrypt(pending[:-32])
+                pending = pending[-32:]
+                if decrypted_data:
+                    yield decrypted_data
+
+        if len(pending) < 32:
+            raise InvalidToken
+        hmac = pending[-32:]
+        decrypted_data = decrypt(pending[:-32])
+        if decrypted_data:
+            yield decrypted_data
 
         try:
             decrypted_data = (
@@ -206,6 +277,9 @@ class AES256FileEncryptor:
     def decrypt_entire_file(
         self, file_data: bytes, ttl: typing.Optional[int] = None
     ):
+        """
+        Decrypt a token that is in memory and return the plain bytes.
+        """
         return b"".join(
             self.decrypt_file_from_generator(iter([file_data]), ttl)
         )

@@ -9,24 +9,37 @@ __all__ = (
 
 
 class FSError(Exception):
-    """Base class for all Flask-FS Exceptions"""
+    """
+    The base class of all the Flask-FS exceptions.
+    """
 
 
 class UnauthorizedFileType(FSError):
-    """This exception is raised when trying to upload an unauthorized file type."""
+    """
+    A storage does not accept the type of the file to upload.
+    """
 
 
 class UploadNotAllowed(FSError):
-    """Raised when trying to upload into storage where upload is not allowed."""
+    """
+    Flask-FS does not raise this exception. It stays for the applications
+    that use it.
+    """
 
 
 class FileExists(FSError):
-    """Raised when trying to overwrite an existing file"""
+    """
+    A file exists and the operation cannot replace it.
+    """
 
 
 class FileNotFound(FSError):
-    """Raised when trying to access a non existant file"""
+    """
+    The file does not exist.
+    """
 
 
 class OperationNotSupported(FSError):
-    """Raised when trying to perform an operation not supported by the current backend"""
+    """
+    The backend does not support the operation.
+    """
