@@ -4,6 +4,9 @@ Changelog
 Current
 -------
 
+0.9.0 (2026-12-02)
+------------------
+
 - Drop the support of Python 3.10, which gets no more security fixes.
   Flask-FS2 now requires Python 3.11 or later.
 - ``python-dateutil`` is no longer a dependency. The Swift backend reads the
@@ -72,6 +75,10 @@ Current
 - Docs: drop the Sphinx build and the ``doc`` extra. The documentation now
   lives in ``docs/`` as plain reStructuredText, readable on GitHub, with the
   ``flask-fs2`` install instructions and links.
+
+0.8.0 (2026-05-21)
+------------------
+
 - Swift backend: per-process ``Connection`` pool (``gevent.queue.Queue`` with
   stdlib ``queue.Queue`` fallback) so concurrent greenlets and threads no
   longer share a single ``swiftclient.Connection``. Fixes sporadic 400s,
