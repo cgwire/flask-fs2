@@ -203,7 +203,7 @@ class BackendTestCase(object):
         self.backend.write("large.bin", file)
 
         self.assert_bin_equal("large.bin", content)
-        assert file.largest_read < len(content)
+        assert file.largest_read <= 1024 * 1024
 
     def test_save_reads_a_large_file_by_parts(self, faker):
         content = bytes(faker.binary(length=3 * 1024 * 1024))
@@ -212,7 +212,7 @@ class BackendTestCase(object):
         self.backend.save(file, "large.bin")
 
         self.assert_bin_equal("large.bin", content)
-        assert file.largest_read < len(content)
+        assert file.largest_read <= 1024 * 1024
 
     def test_save_content(self, faker, utils):
         content = str(faker.sentence())

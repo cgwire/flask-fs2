@@ -422,6 +422,9 @@ def test_write_sends_bytes_again_after_a_server_error(
     def fail_once(*args, **kwargs):
         calls.append(args)
         if len(calls) == 1:
+            # The first try reads the content, then fails: the second try
+            # must start from the first byte again.
+            args[4].read()
             raise swiftclient.ClientException("busy", http_status=503)
         return original(*args, **kwargs)
 
