@@ -65,6 +65,16 @@ class S3BackendTest(BackendTestCase):
         except ClientError:
             return False
 
+    def test_exists_fails_when_s3_cannot_tell_if_the_file_exists(self, mocker):
+        self.put_file("file.test", "test")
+        busy = ClientError({"Error": {"Code": "503"}}, "HeadObject")
+        mocker.patch.object(
+            self.backend.s3.meta.client, "head_object", side_effect=busy
+        )
+
+        with pytest.raises(ClientError):
+            self.backend.exists("file.test")
+
 
 def test_s3_backend_passes_its_settings_to_boto3(mocker):
     """The S3 server of the tests accepts any credentials: check them here."""

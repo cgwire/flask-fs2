@@ -68,12 +68,15 @@ class S3Backend(BaseBackend):
 
     def exists(self, filename):
         """
-        Return True if the given file exists. Also return False when the
-        request fails for a different reason.
+        Return True if the given file exists, and False if S3 answers that it
+        does not. If S3 cannot tell, raise its error: a failure is not an
+        absent file.
         """
         try:
             self.bucket.Object(filename).load()
-        except ClientError:
+        except ClientError as error:
+            if error.response["Error"]["Code"] != "404":
+                raise
             return False
         return True
 
