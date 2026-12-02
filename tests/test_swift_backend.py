@@ -1,4 +1,5 @@
 import io
+from datetime import datetime, timedelta, timezone
 
 import pytest
 import swiftclient
@@ -71,3 +72,13 @@ class SwiftBackendTest(BackendTestCase):
         self.backend.save(io.StringIO(content), "test.txt")
 
         self.assert_text_equal("test.txt", content)
+
+    def test_metadata_gives_the_modification_date_in_utc(self):
+        self.put_file("file.txt", "content")
+
+        modified = self.backend.metadata("file.txt")["modified"]
+
+        assert modified.utcoffset() == timedelta(0)
+        assert abs(datetime.now(timezone.utc) - modified) < timedelta(
+            minutes=5
+        )

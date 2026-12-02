@@ -5,9 +5,9 @@ import queue
 import threading
 import weakref
 from contextlib import contextmanager
+from email.utils import parsedate_to_datetime
 
 import swiftclient
-from dateutil import parser
 
 try:
     from gevent import monkey as _monkey, queue as _gevent_queue
@@ -389,7 +389,7 @@ class SwiftBackend(BaseBackend):
             "checksum": "md5:{0}".format(data["etag"]),
             "size": int(data["content-length"]),
             "mime": data["content-type"],
-            "modified": parser.parse(data["last-modified"]),
+            "modified": parsedate_to_datetime(data["last-modified"]),
         }
 
     def _precompute(self, binary):

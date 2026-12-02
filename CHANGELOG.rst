@@ -4,6 +4,8 @@ Changelog
 Current
 -------
 
+- ``python-dateutil`` is no longer a dependency. The Swift backend reads the
+  modification date with the standard library.
 - Swift and S3 backends: ``exists()`` now raises the error of the service
   when the service cannot tell if the file exists (a 503, a refused
   access). Before, it returned ``False``, and ``Storage.read()`` raised
