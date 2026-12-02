@@ -97,7 +97,12 @@ class S3Backend(BaseBackend):
         )
 
     def delete(self, filename):
-        for obj in self.bucket.objects.filter(Prefix=filename):
+        """
+        Delete the file, or all the files in the directory of this name.
+        """
+        self.bucket.Object(filename).delete()
+        prefix = filename.rstrip("/") + "/"
+        for obj in self.bucket.objects.filter(Prefix=prefix):
             obj.delete()
 
     def copy(self, filename, target):

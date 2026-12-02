@@ -67,7 +67,11 @@ class GridFsBackend(BaseBackend):
         return self.fs.put(self.as_binary(content), **kwargs)
 
     def delete(self, filename):
-        regex = "^{0}".format(re.escape(filename))
+        """
+        Delete all the versions of the file, or all the files in the
+        directory of this name.
+        """
+        regex = f"^{re.escape(filename.rstrip('/'))}(/|$)"
         for version in self.fs.find({"filename": {"$regex": regex}}):
             self.fs.delete(version._id)
 

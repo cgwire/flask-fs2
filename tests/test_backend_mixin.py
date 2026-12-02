@@ -131,6 +131,16 @@ class BackendTestCase(object):
 
         assert not self.file_exists("file.test")
 
+    def test_delete_keeps_files_with_the_same_prefix(self, faker):
+        content = faker.sentence()
+        self.put_file("file.test", content)
+        self.put_file("file.test.bak", content)
+
+        self.backend.delete("file.test")
+
+        assert not self.file_exists("file.test")
+        assert self.file_exists("file.test.bak")
+
     def test_delete_directory(self, faker):
         content = faker.sentence()
         self.put_file("test/file.01", content)
