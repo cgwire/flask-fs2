@@ -218,21 +218,29 @@ class AES256FileEncryptor:
         ).decryptor()
         unpadder = padding.PKCS7(algorithms.AES.block_size).unpadder()
 
-        while chunk is not None:
-            next_chunk = next(file_generator, None)
-            if next_chunk is None:
-                hmac = chunk[-32:]
-                chunk = chunk[:-32]
-
-            h.update(chunk)
+        def decrypt(data):
+            h.update(data)
             try:
-                decrypted_data = unpadder.update(decryptor.update(chunk))
-                if decrypted_data:
-                    yield decrypted_data
+                return unpadder.update(decryptor.update(data))
             except ValueError:
                 raise InvalidToken
 
-            chunk = next_chunk
+        # Keep the last 32 bytes back: the HMAC can span two chunks.
+        pending = chunk
+        for chunk in file_generator:
+            pending += chunk
+            if len(pending) > 32:
+                decrypted_data = decrypt(pending[:-32])
+                pending = pending[-32:]
+                if decrypted_data:
+                    yield decrypted_data
+
+        if len(pending) < 32:
+            raise InvalidToken
+        hmac = pending[-32:]
+        decrypted_data = decrypt(pending[:-32])
+        if decrypted_data:
+            yield decrypted_data
 
         try:
             decrypted_data = (

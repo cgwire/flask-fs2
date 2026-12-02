@@ -126,3 +126,13 @@ def test_decrypt_refuses_a_clock_skew_over_60_seconds(encryptor, monkeypatch):
     content = encrypt_at(encryptor, monkeypatch, NOW + 61)
     with pytest.raises(InvalidToken):
         decrypt_at(encryptor, monkeypatch, NOW, content)
+
+
+def test_decrypt_when_the_hmac_spans_two_chunks(encryptor):
+    content = b"x" * 1000
+    token = encryptor.encrypt_content(content)
+    # The last chunk holds 10 bytes: the HMAC starts in the chunk before.
+    chunk_size = len(token) - 10
+    chunks = iter([token[:chunk_size], token[chunk_size:]])
+
+    assert b"".join(encryptor.decrypt_file_from_generator(chunks)) == content
