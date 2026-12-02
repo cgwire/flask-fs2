@@ -19,7 +19,8 @@ _MAX_CLOCK_SKEW = 60
 
 class AES256FileEncryptor:
     """
-    Encrypt and decrypt files in the Fernet token format, by chunks.
+    Encrypt and decrypt files, by chunks. A token has the layout of a
+    Fernet token, in raw bytes: it is not base64-encoded.
 
     The key is 32 url-safe base64-encoded bytes: the first 16 bytes sign
     with HMAC-SHA256, the last 16 bytes encrypt with AES-CBC. With a 16-byte
@@ -194,9 +195,15 @@ class AES256FileEncryptor:
         """
         h = HMAC(self._signing_key, hashes.SHA256())
 
-        chunk = next(file_generator, None)
+        # The 25-byte header can span several chunks.
+        file_generator = iter(file_generator)
+        chunk = b""
+        for data in file_generator:
+            chunk += data
+            if len(chunk) >= 25:
+                break
 
-        if chunk is None or len(chunk) < 25 or chunk[0] != 0x80:
+        if len(chunk) < 25 or chunk[0] != 0x80:
             raise InvalidToken
 
         header, chunk = chunk[:25], chunk[25:]

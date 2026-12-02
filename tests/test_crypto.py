@@ -128,6 +128,14 @@ def test_decrypt_refuses_a_clock_skew_over_60_seconds(encryptor, monkeypatch):
         decrypt_at(encryptor, monkeypatch, NOW, content)
 
 
+def test_decrypt_when_the_header_spans_two_chunks(encryptor):
+    content = b"Hello, World!"
+    token = encryptor.encrypt_content(content)
+    chunks = iter([token[:10], token[10:]])
+
+    assert b"".join(encryptor.decrypt_file_from_generator(chunks)) == content
+
+
 def test_decrypt_when_the_hmac_spans_two_chunks(encryptor):
     content = b"x" * 1000
     token = encryptor.encrypt_content(content)
