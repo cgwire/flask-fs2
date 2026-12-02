@@ -187,6 +187,39 @@ def test_write_encrypted(app, mock_encrypted_backend):
     )
 
 
+def test_write_encrypted_text(app, mock_encrypted_backend):
+    storage = fs.Storage("test")
+    app.configure(storage)
+
+    backend = mock_encrypted_backend.return_value
+    backend.exists.return_value = False
+
+    storage.write("file.test", "It's an encrypted file.")
+    args = backend.write.call_args.args
+    assert (
+        storage.backend.encryptor.decrypt_entire_file(args[1])
+        == b"It's an encrypted file."
+    )
+
+
+def test_write_encrypted_bytes_that_look_like_a_path(
+    app, mock_encrypted_backend, tmp_path
+):
+    storage = fs.Storage("test")
+    app.configure(storage)
+
+    backend = mock_encrypted_backend.return_value
+    backend.exists.return_value = False
+    path = tmp_path / "other.file"
+    path.write_bytes(b"Other file.")
+
+    storage.write("file.test", bytes(path))
+    args = backend.write.call_args.args
+    assert storage.backend.encryptor.decrypt_entire_file(args[1]) == bytes(
+        path
+    )
+
+
 def test_write_file_exists(app, mock_backend):
     storage = fs.Storage("test")
     app.configure(storage)

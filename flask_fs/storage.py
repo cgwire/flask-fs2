@@ -324,7 +324,8 @@ class Storage(object):
 
         :param str filename: The storage root-relative filename
         :param content: The content to write in the file: bytes, str, a
-            file-like object or, on an encrypted storage, a file path
+            file-like object or, on an encrypted storage, a str or
+            `os.PathLike` path of an existing file
         :param bool overwrite: Whether to allow overwrite or not
         :raises FileExists: If the file exists and both `overwrite` and the
             storage `overwrite` are `False`
@@ -337,19 +338,26 @@ class Storage(object):
             raise FileExists()
 
         if self.backend.encryptor is not None:
-            if hasattr(content, "read") or os.path.isfile(content):
+            if hasattr(content, "read") or (
+                isinstance(content, (str, os.PathLike))
+                and os.path.isfile(content)
+            ):
                 encrypted_content_path = self.backend.encryptor.encrypt_file(
                     content
                 )
                 try:
-                    read_stream = open(encrypted_content_path, "rb")
-                    return self.backend.write(filename, read_stream)
+                    with open(encrypted_content_path, "rb") as read_stream:
+                        return self.backend.write(filename, read_stream)
                 finally:
-                    read_stream.close()
                     os.remove(encrypted_content_path)
             else:
                 return self.backend.write(
-                    filename, self.backend.encryptor.encrypt_content(content)
+                    filename,
+                    self.backend.encryptor.encrypt_content(
+                        content.encode()
+                        if isinstance(content, str)
+                        else content
+                    ),
                 )
         else:
             return self.backend.write(filename, content)
