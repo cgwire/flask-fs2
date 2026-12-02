@@ -16,7 +16,7 @@ from .errors import (
 from .files import DEFAULTS, extension, lower_extension
 
 DEFAULT_CONFIG = {
-    "allow": DEFAULTS,
+    "allow": tuple(),
     "deny": tuple(),
 }
 
@@ -74,8 +74,9 @@ class Storage(object):
         The extensions to allow uploading in this storage.
         The easiest way to do this is to add together the extension presets
         (for example, ``TEXT + DOCUMENTS + IMAGES``).
-        The `{NAME}_FS_ALLOW` configuration adds allowed extensions and
-        `{NAME}_FS_DENY` removes some of these extensions.
+        The `{NAME}_FS_DENY` configuration refuses some of these extensions.
+        The `{NAME}_FS_ALLOW` configuration allows more extensions, also
+        the ones that `{NAME}_FS_DENY` refuses.
         The default is `DEFAULTS`.
     :param str|callable upload_to:
         A path, or a callable without arguments that returns a path.

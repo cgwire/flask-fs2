@@ -4,6 +4,10 @@ Changelog
 Current
 -------
 
+- Storage: the ``extensions`` argument and ``{NAME}_FS_DENY`` now restrict
+  the allowed extensions. Before, the default extensions (``txt``, ``png``,
+  ...) were always allowed: ``Storage("img", IMAGES)`` accepted ``.txt``
+  and ``IMG_FS_DENY = ["png"]`` did nothing.
 - S3 and GridFS backends: ``delete("a.png")`` no longer deletes the other
   files whose name starts with ``a.png`` (``a.png.bak``). It deletes the
   file and the files under ``a.png/``, like the local and Swift backends.
